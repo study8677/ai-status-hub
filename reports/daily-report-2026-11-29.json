@@ -1,33 +1,39 @@
 {
-  "generated_at": "2026-11-29T16:22:12Z",
+  "generated_at": "2026-11-29T22:46:25Z",
   "window": {
     "start": "2026-11-28T00:00:00Z",
-    "end": "2026-11-29T16:22:12Z"
+    "end": "2026-11-29T22:46:25Z"
   },
   "services": {
     "OpenAI": {
-      "total_checks_24h": 6,
-      "measured_checks_24h": 6,
-      "ok": 6,
+      "total_checks_24h": 7,
+      "measured_checks_24h": 7,
+      "ok": 7,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-11-29T16:22:11Z",
+      "latest_at": "2026-11-29T22:46:24Z",
       "recent_incidents": []
     },
     "Claude": {
-      "total_checks_24h": 6,
-      "measured_checks_24h": 6,
+      "total_checks_24h": 7,
+      "measured_checks_24h": 7,
       "ok": 0,
       "warn": 0,
-      "critical": 6,
+      "critical": 7,
       "unknown": 0,
       "sla": 0.0,
       "latest_status": "critical",
-      "latest_at": "2026-11-29T16:22:12Z",
+      "latest_at": "2026-11-29T22:46:25Z",
       "recent_incidents": [
+        {
+          "time": "2026-11-29T22:46:25Z",
+          "name": "Claude for Microsoft 365 add-in missing for some users",
+          "status": "monitoring",
+          "link": "https://stspg.io/ffdq2qfv8frk"
+        },
         {
           "time": "2026-11-29T16:22:12Z",
           "name": "Claude for Microsoft 365 add-in missing for some users",
@@ -67,39 +73,39 @@
       ]
     },
     "Gemini": {
-      "total_checks_24h": 6,
-      "measured_checks_24h": 6,
-      "ok": 6,
+      "total_checks_24h": 7,
+      "measured_checks_24h": 7,
+      "ok": 7,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-11-29T16:22:12Z",
+      "latest_at": "2026-11-29T22:46:25Z",
       "recent_incidents": []
     },
     "Grok": {
-      "total_checks_24h": 6,
-      "measured_checks_24h": 6,
-      "ok": 6,
+      "total_checks_24h": 7,
+      "measured_checks_24h": 7,
+      "ok": 7,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-11-29T16:22:12Z",
+      "latest_at": "2026-11-29T22:46:25Z",
       "recent_incidents": []
     },
     "AWS": {
-      "total_checks_24h": 6,
-      "measured_checks_24h": 6,
-      "ok": 6,
+      "total_checks_24h": 7,
+      "measured_checks_24h": 7,
+      "ok": 7,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-11-29T16:22:12Z",
+      "latest_at": "2026-11-29T22:46:25Z",
       "recent_incidents": []
     }
   }
