@@ -1,0 +1,89 @@
+{
+  "generated_at": "2026-12-01T05:04:23Z",
+  "window": {
+    "start": "2026-11-30T00:00:00Z",
+    "end": "2026-12-01T05:04:23Z"
+  },
+  "services": {
+    "OpenAI": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-01T05:04:22Z",
+      "recent_incidents": []
+    },
+    "Claude": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 1,
+      "warn": 0,
+      "critical": 2,
+      "unknown": 0,
+      "sla": 33.33,
+      "latest_status": "ok",
+      "latest_at": "2026-12-01T05:04:22Z",
+      "recent_incidents": [
+        {
+          "time": "2026-11-30T14:36:50Z",
+          "name": "Claude for Microsoft 365 add-in missing for some users",
+          "status": "monitoring",
+          "link": "https://stspg.io/ffdq2qfv8frk"
+        },
+        {
+          "time": "2026-11-30T03:46:54Z",
+          "name": "Claude for Microsoft 365 add-in missing for some users",
+          "status": "monitoring",
+          "link": "https://stspg.io/ffdq2qfv8frk"
+        }
+      ]
+    },
+    "Gemini": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-01T05:04:22Z",
+      "recent_incidents": []
+    },
+    "Grok": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 2,
+      "warn": 1,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 66.67,
+      "latest_status": "warn",
+      "latest_at": "2026-12-01T05:04:22Z",
+      "recent_incidents": [
+        {
+          "time": "2026-12-01T05:04:22Z",
+          "name": "[Origin] Origin Webhooks and PR Page Impacted",
+          "status": "warn",
+          "link": "https://status.x.ai/origin/ps_5cb862f6c27e93ae"
+        }
+      ]
+    },
+    "AWS": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-01T05:04:22Z",
+      "recent_incidents": []
+    }
+  }
+}

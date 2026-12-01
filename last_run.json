@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-11-30T14:36:50Z",
+  "generated_at": "2026-12-01T05:04:22Z",
   "services": [
     {
       "service": "OpenAI",
-      "time": "2026-11-30T14:36:50Z",
+      "time": "2026-12-01T05:04:22Z",
       "overall_status": "none",
       "components": [
         {
@@ -137,19 +137,19 @@
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 13,
+      "consecutive_recoveries": 14,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "Claude",
-      "time": "2026-11-30T14:36:50Z",
-      "overall_status": "minor",
+      "time": "2026-12-01T05:04:22Z",
+      "overall_status": "none",
       "components": [
         {
           "name": "claude.ai",
-          "status": "degraded_performance",
-          "updated_at": "2026-11-27T10:40:12.334Z"
+          "status": "operational",
+          "updated_at": "2026-11-30T20:45:25.116Z"
         },
         {
           "name": "Claude Platform on AWS",
@@ -197,86 +197,85 @@
           "updated_at": "2026-11-09T18:33:14.270Z"
         }
       ],
-      "active_incidents": [
-        {
-          "id": "3vbyqgnswwxq",
-          "name": "Claude for Microsoft 365 add-in missing for some users",
-          "status": "monitoring",
-          "impact": "major",
-          "shortlink": "https://stspg.io/ffdq2qfv8frk",
-          "started_at": "2026-11-24T00:10:40.018Z",
-          "updated_at": "2026-11-27T19:48:22.177Z",
-          "url": "https://stspg.io/ffdq2qfv8frk"
-        }
-      ],
-      "raw_score": 20,
+      "active_incidents": [],
+      "raw_score": 100,
       "confidence": 0.98,
-      "updated_at": "2026-11-30T13:39:19.928Z",
+      "updated_at": "2026-12-01T03:09:38.945Z",
       "source_url": "https://status.claude.com",
-      "level": "critical",
+      "level": "ok",
       "error": null,
       "first_anomaly_at": "2026-11-24T05:23:18Z",
-      "consecutive_anomalies": 20,
-      "consecutive_recoveries": 0,
-      "anomaly_seconds": 551612,
-      "latest_incident_link": "https://stspg.io/ffdq2qfv8frk"
+      "consecutive_anomalies": 0,
+      "consecutive_recoveries": 1,
+      "anomaly_seconds": null,
+      "latest_incident_link": null
     },
     {
       "service": "Gemini",
-      "time": "2026-11-30T14:36:50Z",
+      "time": "2026-12-01T05:04:22Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.95,
-      "updated_at": "2026-11-30T14:36:50Z",
+      "updated_at": "2026-12-01T05:04:22Z",
       "source_url": "https://status.cloud.google.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 1783,
+      "consecutive_recoveries": 1784,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "Grok",
-      "time": "2026-11-30T14:36:50Z",
-      "overall_status": "operational",
+      "time": "2026-12-01T05:04:22Z",
+      "overall_status": "degraded_performance",
       "components": [
         {
           "name": "xAI System",
-          "status": "ok"
+          "status": "warn"
         }
       ],
-      "active_incidents": [],
-      "raw_score": 100,
-      "confidence": 0.85,
-      "updated_at": "2026-11-30T14:36:50.431949Z",
+      "active_incidents": [
+        {
+          "id": "ps_5cb862f6c27e93ae",
+          "name": "[Origin] Origin Webhooks and PR Page Impacted",
+          "status": "warn",
+          "severity": "warn",
+          "link": "https://status.x.ai/origin/ps_5cb862f6c27e93ae",
+          "updated_at": "2026-11-30T15:12:35Z",
+          "raw_status": "<h3>Status: ACTIVE</h3><p>Severity: disruption</p><hr /><h4>Updates:</h4><div><p><strong>Mon, 30 Nov 2026 15:38:24 GMT</"
+        }
+      ],
+      "raw_score": 70,
+      "confidence": 0.9,
+      "updated_at": "2026-12-01T05:04:22.648225Z",
       "source_url": "https://status.x.ai/",
-      "level": "ok",
+      "level": "warn",
       "error": null,
-      "first_anomaly_at": null,
-      "consecutive_anomalies": 0,
-      "consecutive_recoveries": 10,
-      "anomaly_seconds": null,
-      "latest_incident_link": null
+      "first_anomaly_at": "2026-12-01T05:04:22Z",
+      "consecutive_anomalies": 1,
+      "consecutive_recoveries": 0,
+      "anomaly_seconds": 0,
+      "latest_incident_link": "https://status.x.ai/origin/ps_5cb862f6c27e93ae"
     },
     {
       "service": "AWS",
-      "time": "2026-11-30T14:36:50Z",
+      "time": "2026-12-01T05:04:22Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.97,
-      "updated_at": "2026-11-30T14:36:50.516708Z",
+      "updated_at": "2026-12-01T05:04:22.752021Z",
       "source_url": "https://status.aws.amazon.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 490,
+      "consecutive_recoveries": 491,
       "anomaly_seconds": null,
       "latest_incident_link": null
     }
