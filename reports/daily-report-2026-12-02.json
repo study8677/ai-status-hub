@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-02T11:52:08Z",
+  "window": {
+    "start": "2026-12-01T00:00:00Z",
+    "end": "2026-12-02T11:52:08Z"
+  },
+  "services": {
+    "OpenAI": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-02T11:52:06Z",
+      "recent_incidents": []
+    },
+    "Claude": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-02T11:52:07Z",
+      "recent_incidents": []
+    },
+    "Gemini": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-02T11:52:07Z",
+      "recent_incidents": []
+    },
+    "Grok": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 2,
+      "warn": 1,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 66.67,
+      "latest_status": "ok",
+      "latest_at": "2026-12-02T11:52:07Z",
+      "recent_incidents": [
+        {
+          "time": "2026-12-01T05:04:22Z",
+          "name": "[Origin] Origin Webhooks and PR Page Impacted",
+          "status": "warn",
+          "link": "https://status.x.ai/origin/ps_5cb862f6c27e93ae"
+        }
+      ]
+    },
+    "AWS": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-02T11:52:07Z",
+      "recent_incidents": []
+    }
+  }
+}
