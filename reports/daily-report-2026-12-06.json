@@ -1,21 +1,27 @@
 {
-  "generated_at": "2026-12-06T08:05:25Z",
+  "generated_at": "2026-12-06T17:02:14Z",
   "window": {
     "start": "2026-12-05T00:00:00Z",
-    "end": "2026-12-06T08:05:25Z"
+    "end": "2026-12-06T17:02:14Z"
   },
   "services": {
     "OpenAI": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 1,
+      "total_checks_24h": 6,
+      "measured_checks_24h": 6,
+      "ok": 2,
       "warn": 4,
       "critical": 0,
       "unknown": 0,
-      "sla": 20.0,
+      "sla": 33.33,
       "latest_status": "ok",
-      "latest_at": "2026-12-06T08:05:24Z",
+      "latest_at": "2026-12-06T17:02:13Z",
       "recent_incidents": [
+        {
+          "time": "2026-12-06T17:02:13Z",
+          "name": "Intermittent errors starting and resuming Codex Cloud tasks",
+          "status": "monitoring",
+          "link": null
+        },
         {
           "time": "2026-12-06T08:05:24Z",
           "name": "Intermittent errors starting and resuming Codex Cloud tasks",
@@ -73,51 +79,51 @@
       ]
     },
     "Claude": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 6,
+      "measured_checks_24h": 6,
+      "ok": 6,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-06T08:05:24Z",
+      "latest_at": "2026-12-06T17:02:13Z",
       "recent_incidents": []
     },
     "Gemini": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 6,
+      "measured_checks_24h": 6,
+      "ok": 6,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-06T08:05:24Z",
+      "latest_at": "2026-12-06T17:02:13Z",
       "recent_incidents": []
     },
     "Grok": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 6,
+      "measured_checks_24h": 6,
+      "ok": 6,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-06T08:05:25Z",
+      "latest_at": "2026-12-06T17:02:13Z",
       "recent_incidents": []
     },
     "AWS": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 6,
+      "measured_checks_24h": 6,
+      "ok": 6,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-06T08:05:25Z",
+      "latest_at": "2026-12-06T17:02:14Z",
       "recent_incidents": []
     }
   }
