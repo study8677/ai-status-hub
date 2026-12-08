@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-08T04:47:40Z",
+  "generated_at": "2026-12-08T16:01:25Z",
   "window": {
     "start": "2026-12-07T00:00:00Z",
-    "end": "2026-12-08T04:47:40Z"
+    "end": "2026-12-08T16:01:25Z"
   },
   "services": {
     "OpenAI": {
-      "total_checks_24h": 3,
-      "measured_checks_24h": 3,
-      "ok": 1,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 2,
       "warn": 2,
       "critical": 0,
       "unknown": 0,
-      "sla": 33.33,
+      "sla": 50.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-08T04:47:39Z",
+      "latest_at": "2026-12-08T16:01:24Z",
       "recent_incidents": [
         {
           "time": "2026-12-07T15:53:58Z",
@@ -43,39 +43,39 @@
       ]
     },
     "Claude": {
-      "total_checks_24h": 3,
-      "measured_checks_24h": 3,
-      "ok": 3,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-08T04:47:40Z",
+      "latest_at": "2026-12-08T16:01:24Z",
       "recent_incidents": []
     },
     "Gemini": {
-      "total_checks_24h": 3,
-      "measured_checks_24h": 3,
-      "ok": 3,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-08T04:47:40Z",
+      "latest_at": "2026-12-08T16:01:24Z",
       "recent_incidents": []
     },
     "Grok": {
-      "total_checks_24h": 3,
-      "measured_checks_24h": 3,
-      "ok": 2,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 3,
       "warn": 1,
       "critical": 0,
       "unknown": 0,
-      "sla": 66.67,
+      "sla": 75.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-08T04:47:40Z",
+      "latest_at": "2026-12-08T16:01:24Z",
       "recent_incidents": [
         {
           "time": "2026-12-07T15:53:59Z",
@@ -86,15 +86,15 @@
       ]
     },
     "AWS": {
-      "total_checks_24h": 3,
-      "measured_checks_24h": 3,
-      "ok": 3,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-08T04:47:40Z",
+      "latest_at": "2026-12-08T16:01:25Z",
       "recent_incidents": []
     }
   }
