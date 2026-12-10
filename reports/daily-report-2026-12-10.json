@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-10T04:41:58Z",
+  "window": {
+    "start": "2026-12-09T00:00:00Z",
+    "end": "2026-12-10T04:41:58Z"
+  },
+  "services": {
+    "OpenAI": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-10T04:41:56Z",
+      "recent_incidents": []
+    },
+    "Claude": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 2,
+      "warn": 1,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 66.67,
+      "latest_status": "ok",
+      "latest_at": "2026-12-10T04:41:57Z",
+      "recent_incidents": [
+        {
+          "time": "2026-12-09T01:48:07Z",
+          "name": "Some users unable to make purchases in the Claude iOS app",
+          "status": "identified",
+          "link": "https://stspg.io/w8qh6bxhn3vr"
+        }
+      ]
+    },
+    "Gemini": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-10T04:41:57Z",
+      "recent_incidents": []
+    },
+    "Grok": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-10T04:41:57Z",
+      "recent_incidents": []
+    },
+    "AWS": {
+      "total_checks_24h": 3,
+      "measured_checks_24h": 3,
+      "ok": 3,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-10T04:41:57Z",
+      "recent_incidents": []
+    }
+  }
+}
