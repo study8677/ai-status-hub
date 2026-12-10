@@ -1,149 +1,144 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-10T04:41:57Z",
+  "generated_at": "2026-12-10T20:17:43Z",
   "services": [
     {
       "service": "OpenAI",
-      "time": "2026-12-10T04:41:56Z",
+      "time": "2026-12-10T20:17:42Z",
       "overall_status": "none",
       "components": [
         {
           "name": "Chat Completions",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Responses",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Agents",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Decisions",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Fine-tuning",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Embeddings",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Images",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Batch",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Audio",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Moderations",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:03Z"
         },
         {
           "name": "Realtime",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Files",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Login",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Live",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Conversations",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "ChatGPT Work",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Codex in ChatGPT Desktop",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Compliance API",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Search",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "File uploads",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Voice mode",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
-        },
-        {
-          "name": "GPTs",
-          "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Image Generation",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         },
         {
           "name": "Deep Research",
           "status": "operational",
-          "updated_at": "2026-10-16T20:01:40Z"
+          "updated_at": "2026-12-10T17:49:04Z"
         }
       ],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.98,
-      "updated_at": "2026-10-16T20:01:40Z",
+      "updated_at": "2026-12-10T17:49:04Z",
       "source_url": "https://status.openai.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 5,
+      "consecutive_recoveries": 6,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "Claude",
-      "time": "2026-12-10T04:41:57Z",
+      "time": "2026-12-10T20:17:43Z",
       "overall_status": "none",
       "components": [
         {
@@ -200,37 +195,37 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.98,
-      "updated_at": "2026-12-10T04:08:25.727Z",
+      "updated_at": "2026-12-10T20:14:58.525Z",
       "source_url": "https://status.claude.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 2,
+      "consecutive_recoveries": 3,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "Gemini",
-      "time": "2026-12-10T04:41:57Z",
+      "time": "2026-12-10T20:17:43Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.95,
-      "updated_at": "2026-12-10T04:41:57Z",
+      "updated_at": "2026-12-10T20:17:43Z",
       "source_url": "https://status.cloud.google.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 1804,
+      "consecutive_recoveries": 1805,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "Grok",
-      "time": "2026-12-10T04:41:57Z",
+      "time": "2026-12-10T20:17:43Z",
       "overall_status": "operational",
       "components": [
         {
@@ -241,31 +236,31 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.85,
-      "updated_at": "2026-12-10T04:41:57.579418Z",
+      "updated_at": "2026-12-10T20:17:43.178076Z",
       "source_url": "https://status.x.ai/",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 5,
+      "consecutive_recoveries": 6,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "AWS",
-      "time": "2026-12-10T04:41:57Z",
+      "time": "2026-12-10T20:17:43Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.97,
-      "updated_at": "2026-12-10T04:41:57.681252Z",
+      "updated_at": "2026-12-10T20:17:43.261275Z",
       "source_url": "https://status.aws.amazon.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 511,
+      "consecutive_recoveries": 512,
       "anomaly_seconds": null,
       "latest_incident_link": null
     }
