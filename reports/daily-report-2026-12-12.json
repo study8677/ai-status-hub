@@ -1,0 +1,69 @@
+{
+  "generated_at": "2026-12-12T03:36:34Z",
+  "window": {
+    "start": "2026-12-11T00:00:00Z",
+    "end": "2026-12-12T03:36:34Z"
+  },
+  "services": {
+    "OpenAI": {
+      "total_checks_24h": 2,
+      "measured_checks_24h": 2,
+      "ok": 2,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-12T03:36:33Z",
+      "recent_incidents": []
+    },
+    "Claude": {
+      "total_checks_24h": 2,
+      "measured_checks_24h": 2,
+      "ok": 2,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-12T03:36:33Z",
+      "recent_incidents": []
+    },
+    "Gemini": {
+      "total_checks_24h": 2,
+      "measured_checks_24h": 2,
+      "ok": 2,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-12T03:36:34Z",
+      "recent_incidents": []
+    },
+    "Grok": {
+      "total_checks_24h": 2,
+      "measured_checks_24h": 2,
+      "ok": 2,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-12T03:36:34Z",
+      "recent_incidents": []
+    },
+    "AWS": {
+      "total_checks_24h": 2,
+      "measured_checks_24h": 2,
+      "ok": 2,
+      "warn": 0,
+      "critical": 0,
+      "unknown": 0,
+      "sla": 100.0,
+      "latest_status": "ok",
+      "latest_at": "2026-12-12T03:36:34Z",
+      "recent_incidents": []
+    }
+  }
+}
