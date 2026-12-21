@@ -11,6 +11,7 @@ from monitor import (
     ServiceConfig,
     Store,
     evaluate_transition,
+    generate_daily_report,
     parse_aws_service,
     parse_gemini_service,
     parse_grok_service,
@@ -310,6 +311,41 @@ class MonitorParserTests(unittest.TestCase):
 
         self.assertEqual(result.level, "ok")
         self.assertEqual(len(result.active_incidents), 0)
+
+
+class DailyReportWindowTest(unittest.TestCase):
+    def test_report_window_is_exactly_24h_ending_at_now(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "monitor.db")
+            now = datetime(2026, 6, 19, 15, 0, tzinfo=timezone.utc)
+            now_ts = int(now.timestamp())
+            day = 86400
+
+            # One in-window "unknown" result, plus records outside both edges.
+            rows = [
+                (now_ts - day + 60, "unknown"),   # just inside lower bound
+                (now_ts - day - 60, "ok"),        # too old
+                (now_ts + 60, "ok"),              # future / outside upper bound
+                (now_ts - 3600, "ok"),            # inside
+            ]
+            for ts, level in rows:
+                store.conn.execute(
+                    "INSERT INTO runs(ts, service, level, score, overall_status, "
+                    "confidence, raw_score, updated_at, source_url, payload) "
+                    "VALUES (?, ?, ?, 0, 'ok', 0.0, 0, '', '', '{}')",
+                    (ts, "OpenAI", level),
+                )
+            store.conn.commit()
+
+            summary = generate_daily_report(store, Path(tmp) / "reports", now=now)
+
+            service = summary["services"]["OpenAI"]
+            self.assertEqual(service["total_checks_24h"], 2)
+            self.assertEqual(service["unknown"], 1)
+            self.assertEqual(service["latest_at"], "2026-06-19T14:00:00Z")
+            self.assertEqual(summary["window"]["start"], "2026-06-18T15:00:00Z")
+            self.assertEqual(summary["window"]["end"], "2026-06-19T15:00:00Z")
+            store.conn.close()
 
 
 if __name__ == "__main__":
