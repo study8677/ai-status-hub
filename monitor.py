@@ -942,24 +942,28 @@ def append_events_ndjson(output_dir: Path, results: List[CheckResult], alerts: L
 
 def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
     now = now or utcnow()
-    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    window_start = start - timedelta(hours=24)
+    # The documented window is exactly the last 24 hours ending at `now`,
+    # not "24 hours before midnight" (which could span 39 hours and admit
+    # future records during a historical replay).
+    window_end = now
+    window_start = now - timedelta(hours=24)
     report_dir.mkdir(parents=True, exist_ok=True)
     since = int(window_start.timestamp())
+    until = int(window_end.timestamp())
     rows = store.conn.execute(
-        "SELECT service, ts, level, overall_status, updated_at, payload FROM runs WHERE ts >= ? ORDER BY ts ASC",
-        (since,),
+        "SELECT service, ts, level, overall_status, updated_at, payload FROM runs WHERE ts >= ? AND ts <= ? ORDER BY ts ASC",
+        (since, until),
     ).fetchall()
     incidents = store.conn.execute(
         """
         SELECT incidents.service, incidents.payload, runs.ts
         FROM incidents
         JOIN runs ON incidents.run_id = runs.id
-        WHERE runs.ts >= ?
+        WHERE runs.ts >= ? AND runs.ts <= ?
         ORDER BY runs.ts DESC
         LIMIT 30
         """,
-        (since,),
+        (since, until),
     ).fetchall()
 
     by_service: Dict[str, List[sqlite3.Row]] = defaultdict(list)
@@ -1015,12 +1019,12 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
             "recent_incidents": recent[:30],
         }
 
-    json_path = report_dir / f"daily-report-{start.strftime('%Y-%m-%d')}.json"
+    json_path = report_dir / f"daily-report-{now.strftime('%Y-%m-%d')}.json"
     with open(json_path, "w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=2)
 
     md_lines = [
-        f"# Daily status report {start.strftime('%Y-%m-%d')}",
+        f"# Daily status report {now.strftime('%Y-%m-%d')}",
         "",
         "| Service | SLA(OK%) | OK | WARN | CRITICAL | UNKNOWN | Latest |",
         "|---|---:|---:|---:|---:|---:|---|",
@@ -1043,7 +1047,7 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
             md_lines.append(f"- {inc['time']} | {inc.get('status', '')} | {inc.get('name', '')}")
         md_lines.append("")
 
-    md_path = report_dir / f"daily-report-{start.strftime('%Y-%m-%d')}.md"
+    md_path = report_dir / f"daily-report-{now.strftime('%Y-%m-%d')}.md"
     with open(md_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(md_lines))
 
