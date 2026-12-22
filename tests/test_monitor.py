@@ -5,8 +5,10 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import monitor
 from monitor import (
     CheckResult,
     ServiceConfig,
@@ -32,6 +34,40 @@ def service(name: str, kind: str = "statuspage") -> ServiceConfig:
         summary_url=f"https://example.com/{name}",
         source_url=f"https://example.com/{name}",
     )
+
+
+class ReportCliTests(unittest.TestCase):
+    def test_invalid_days_stop_before_report_generation(self) -> None:
+        for day in ("bad", "2026-02-30", "", "20240229", "2024-02-29T12:00:00"):
+            with (
+                self.subTest(day=day),
+                patch("sys.argv", ["monitor.py", "report", "--day", day]),
+                patch("sys.stderr") as stderr,
+                patch("monitor.Store") as store,
+                patch("monitor.generate_daily_report", return_value={}) as generate,
+            ):
+                with self.assertRaises(SystemExit) as failure:
+                    monitor.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn("expected a valid date in YYYY-MM-DD format", stderr.write.call_args.args[0])
+                store.assert_not_called()
+                generate.assert_not_called()
+
+    def test_valid_and_omitted_days_use_the_expected_cutoff(self) -> None:
+        for args, cutoff in (
+            ([], SAMPLE_TIME),
+            (["--day", "2024-02-29"], datetime(2024, 2, 29, tzinfo=timezone.utc)),
+        ):
+            with (
+                self.subTest(args=args),
+                patch("sys.argv", ["monitor.py", "report", *args]),
+                patch("monitor.utcnow", return_value=SAMPLE_TIME),
+                patch("monitor.Store") as store,
+                patch("monitor.generate_daily_report", return_value={}) as generate,
+                patch("builtins.print"),
+            ):
+                monitor.main()
+                generate.assert_called_once_with(store.return_value, monitor.DEFAULT_REPORT_DIR, now=cutoff)
 
 
 class MonitorParserTests(unittest.TestCase):

@@ -14,7 +14,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -1971,15 +1971,19 @@ def loop_forever(store: Store, config_path: Path, interval: int, output_dir: Pat
         time.sleep(sleep_for)
 
 
-def run_report(store: Store, day: Optional[str] = None) -> Dict[str, Any]:
-    if day:
-        try:
-            dt = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
-        except Exception:
-            dt = utcnow()
-    else:
-        dt = utcnow()
-    return generate_daily_report(store, DEFAULT_REPORT_DIR, now=dt)
+def parse_report_day(value: str) -> date:
+    try:
+        day = date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected a valid date in YYYY-MM-DD format") from exc
+    if day.isoformat() != value:
+        raise argparse.ArgumentTypeError("expected a valid date in YYYY-MM-DD format")
+    return day
+
+
+def run_report(store: Store, day: Optional[date] = None) -> Dict[str, Any]:
+    cutoff = datetime.combine(day, datetime_time.min, tzinfo=timezone.utc) if day else utcnow()
+    return generate_daily_report(store, DEFAULT_REPORT_DIR, now=cutoff)
 
 
 def parse_args() -> argparse.Namespace:
@@ -1998,7 +2002,7 @@ def parse_args() -> argparse.Namespace:
     loop.set_defaults(command="loop")
 
     report = subparsers.add_parser("report", help="generate report for a day")
-    report.add_argument("--day", required=False, help="YYYY-MM-DD")
+    report.add_argument("--day", type=parse_report_day, help="YYYY-MM-DD")
     report.set_defaults(command="report")
 
     return parser.parse_args()
@@ -2018,7 +2022,7 @@ def main() -> None:
         elif args.command == "loop":
             loop_forever(store, config_path, args.interval, output_dir, public_dir)
         elif args.command == "report":
-            result = run_report(store, day=getattr(args, "day", None))
+            result = run_report(store, day=args.day)
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
             raise ValueError(f"Unsupported command: {args.command}")
