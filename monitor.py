@@ -14,7 +14,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -1971,18 +1971,33 @@ def loop_forever(store: Store, config_path: Path, interval: int, output_dir: Pat
         time.sleep(sleep_for)
 
 
+def parse_report_day(day: str) -> datetime:
+    if not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise ValueError(f"Invalid --day value {day!r}: expected YYYY-MM-DD")
+    try:
+        parsed = date.fromisoformat(day)
+    except ValueError as exc:
+        raise ValueError(f"Invalid --day value {day!r}: expected YYYY-MM-DD") from exc
+    return datetime(parsed.year, parsed.month, parsed.day, tzinfo=timezone.utc)
+
+
+def _cli_report_day(value: str) -> str:
+    try:
+        parse_report_day(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return value
+
+
 def run_report(store: Store, day: Optional[str] = None) -> Dict[str, Any]:
-    if day:
-        try:
-            dt = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
-        except Exception:
-            dt = utcnow()
+    if day is not None:
+        dt = parse_report_day(day)
     else:
         dt = utcnow()
     return generate_daily_report(store, DEFAULT_REPORT_DIR, now=dt)
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AI Status Hub official-source provider status monitor")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to services config JSON")
     parser.add_argument("--db", default=str(DEFAULT_DB), help="sqlite db path")
@@ -1998,10 +2013,10 @@ def parse_args() -> argparse.Namespace:
     loop.set_defaults(command="loop")
 
     report = subparsers.add_parser("report", help="generate report for a day")
-    report.add_argument("--day", required=False, help="YYYY-MM-DD")
+    report.add_argument("--day", required=False, type=_cli_report_day, help="YYYY-MM-DD")
     report.set_defaults(command="report")
 
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def main() -> None:

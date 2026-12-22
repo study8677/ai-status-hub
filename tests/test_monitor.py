@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import io
 import json
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 from zoneinfo import ZoneInfo
 
 from monitor import (
@@ -13,11 +17,14 @@ from monitor import (
     Store,
     evaluate_transition,
     generate_daily_report,
+    main,
+    parse_args,
     parse_aws_service,
     parse_gemini_service,
     parse_grok_service,
     parse_statuspage_service,
     render_public_page,
+    run_report,
     write_last_run,
 )
 
@@ -488,6 +495,55 @@ class MonitorParserTests(unittest.TestCase):
                 claude = summary["services"]["Claude"]
                 self.assertEqual(claude["total_checks_24h"], 3)
                 self.assertEqual([inc["name"] for inc in claude["recent_incidents"]], [f"{label}-in-window"])
+
+
+class ReportDayValidationTests(unittest.TestCase):
+    def test_cli_rejects_invalid_day_without_generating_report(self) -> None:
+        for bad_day in ("2026-02-30", "bad", ""):
+            stderr = io.StringIO()
+            with (
+                self.subTest(day=bad_day),
+                mock.patch("monitor.generate_daily_report") as mocked_report,
+                mock.patch("monitor.utcnow", return_value=SAMPLE_TIME),
+                mock.patch.object(sys, "argv", ["monitor.py", "report", "--day", bad_day]),
+                redirect_stderr(stderr),
+            ):
+                with self.assertRaises(SystemExit) as ctx:
+                    main()
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn("YYYY-MM-DD", stderr.getvalue())
+                mocked_report.assert_not_called()
+
+    def test_run_report_rejects_invalid_day_without_generating_report(self) -> None:
+        for bad_day in ("2026-02-30", "bad", "", "2026-2-1", "2026-02-01T00:00:00"):
+            with (
+                self.subTest(day=bad_day),
+                mock.patch("monitor.generate_daily_report") as mocked_report,
+                mock.patch("monitor.utcnow", return_value=SAMPLE_TIME),
+            ):
+                with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
+                    run_report(object(), day=bad_day)  # type: ignore[arg-type]
+                mocked_report.assert_not_called()
+
+    def test_cli_and_run_report_accept_valid_leap_day(self) -> None:
+        expected = datetime(2024, 2, 29, 0, 0, tzinfo=timezone.utc)
+        with (
+            mock.patch("monitor.generate_daily_report", return_value={"ok": True}) as mocked_report,
+            mock.patch("monitor.utcnow", return_value=SAMPLE_TIME),
+        ):
+            run_report(object(), day="2024-02-29")  # type: ignore[arg-type]
+            self.assertEqual(mocked_report.call_args.kwargs["now"], expected)
+
+        args = parse_args(["report", "--day", "2024-02-29"])
+        self.assertEqual(args.day, "2024-02-29")
+
+    def test_omitted_day_uses_fixed_utcnow(self) -> None:
+        with (
+            mock.patch("monitor.generate_daily_report", return_value={"ok": True}) as mocked_report,
+            mock.patch("monitor.utcnow", return_value=SAMPLE_TIME),
+        ):
+            run_report(object(), day=None)  # type: ignore[arg-type]
+            self.assertEqual(mocked_report.call_args.kwargs["now"], SAMPLE_TIME)
 
 
 if __name__ == "__main__":
