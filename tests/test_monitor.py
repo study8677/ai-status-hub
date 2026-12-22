@@ -374,6 +374,59 @@ class MonitorParserTests(unittest.TestCase):
             report_json = json.loads((report_dir / "daily-report-2026-06-19.json").read_text(encoding="utf-8"))
             self.assertEqual(report_json, summary)
 
+    def test_generate_daily_report_unavailable_and_zero_sla(self) -> None:
+        now = datetime(2026, 6, 19, 15, 0, tzinfo=timezone.utc)
+
+        def make_run(service_name: str, ts: str, level: str) -> CheckResult:
+            return CheckResult(
+                service=service_name,
+                time=ts,
+                overall_status="operational" if level == "ok" else "degraded",
+                components=[],
+                active_incidents=[],
+                raw_score=100 if level == "ok" else 50,
+                confidence=0.95,
+                updated_at=ts,
+                source_url="https://example.com",
+                level=level,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            store = Store(tmp_path / "monitor.db")
+            try:
+                # Only unknown checks: SLA is unavailable, not a measured zero.
+                store.save_run(make_run("Claude", "2026-06-19T06:00:00Z", "unknown"))
+                store.save_run(make_run("Claude", "2026-06-19T12:00:00Z", "unknown"))
+                # One critical plus one unknown: SLA is a measured zero.
+                store.save_run(make_run("Gemini", "2026-06-19T06:00:00Z", "critical"))
+                store.save_run(make_run("Gemini", "2026-06-19T12:00:00Z", "unknown"))
+                report_dir = tmp_path / "reports"
+                summary = generate_daily_report(store, report_dir, now=now)
+            finally:
+                store.conn.close()
+
+            claude = summary["services"]["Claude"]
+            self.assertEqual(claude["total_checks_24h"], 2)
+            self.assertEqual(claude["measured_checks_24h"], 0)
+            self.assertEqual(claude["unknown"], 2)
+            self.assertIsNone(claude["sla"])
+
+            gemini = summary["services"]["Gemini"]
+            self.assertEqual(gemini["total_checks_24h"], 2)
+            self.assertEqual(gemini["measured_checks_24h"], 1)
+            self.assertEqual(gemini["unknown"], 1)
+            self.assertEqual(gemini["sla"], 0.0)
+
+            report_json = json.loads((report_dir / "daily-report-2026-06-19.json").read_text(encoding="utf-8"))
+            self.assertEqual(report_json, summary)
+            self.assertIsNone(report_json["services"]["Claude"]["sla"])
+            self.assertEqual(report_json["services"]["Gemini"]["sla"], 0.0)
+
+            report_md = (report_dir / "daily-report-2026-06-19.md").read_text(encoding="utf-8")
+            self.assertIn("| Claude | n/a | 0 | 0 | 0 | 2 | unknown |", report_md)
+            self.assertIn("| Gemini | 0.00 | 0 | 0 | 1 | 1 | unknown |", report_md)
+
     def test_generate_daily_report_uses_exact_24h_across_dst_transitions(self) -> None:
         ny = ZoneInfo("America/New_York")
         cases = [
