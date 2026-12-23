@@ -540,26 +540,32 @@ def _epoch_to_datetime(value: Any) -> Optional[datetime]:
         return None
 
 
+_AWS_AI_KEYWORDS = (
+    "bedrock",
+    "sagemaker",
+    "amazon q",
+    "codewhisperer",
+    "comprehend",
+    "rekognition",
+    "polly",
+    "transcribe",
+    "translate",
+    "textract",
+    "lex",
+    "kendra",
+    "personalize",
+    "forecast",
+)
+# Whole words only, so "lex" matches "Amazon Lex" but not "complex" or "flexible".
+_AWS_AI_PATTERN = re.compile(
+    r"\b(?:" + "|".join(re.escape(keyword) for keyword in _AWS_AI_KEYWORDS) + r")\b"
+)
+
+
 def _is_aws_ai_service(service_name: str, summary: str) -> bool:
-    service_lower = service_name.lower()
-    summary_lower = summary.lower()
-    ai_keywords = [
-        "bedrock",
-        "sagemaker",
-        "amazon q",
-        "codewhisperer",
-        "comprehend",
-        "rekognition",
-        "polly",
-        "transcribe",
-        "translate",
-        "textract",
-        "lex",
-        "kendra",
-        "personalize",
-        "forecast",
-    ]
-    return any(keyword in service_lower or keyword in summary_lower for keyword in ai_keywords)
+    return bool(
+        _AWS_AI_PATTERN.search(service_name.lower()) or _AWS_AI_PATTERN.search(summary.lower())
+    )
 
 
 def _aws_status_to_text(status: Any) -> str:
