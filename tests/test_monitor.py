@@ -505,6 +505,37 @@ class MonitorParserTests(unittest.TestCase):
         self.assertEqual(len(result.active_incidents), 1)
         self.assertEqual(result.active_incidents[0]["name"], "Amazon SageMaker / US East")
 
+    def test_aws_lex_matches_whole_words_only(self) -> None:
+        recent_timestamp = int(SAMPLE_TIME.timestamp()) - 86400
+        cases = [
+            ("Amazon EC2", "Delayed queries", False),
+            ("Amazon EC2", "Delayed complex queries", False),
+            ("Amazon EC2", "Flexible instance launch delays", False),
+            ("Amazon Lex", "Delayed queries", True),
+            ("Amazon EC2", "Impact to Amazon Lex", True),
+        ]
+        for service_name, summary, is_ai in cases:
+            with self.subTest(service_name=service_name, summary=summary):
+                payload = [
+                    {
+                        "date": str(recent_timestamp),
+                        "arn": "arn:aws:health:us-east-1::event/TEST/recent",
+                        "region_name": "US East",
+                        "status": "3",
+                        "service": "test-us-east-1",
+                        "service_name": service_name,
+                        "summary": summary,
+                        "event_log": [
+                            {"summary": summary, "message": summary, "status": 3, "timestamp": recent_timestamp},
+                        ],
+                    },
+                ]
+
+                result = parse_aws_service(json.dumps(payload).encode(), service("AWS", "aws"), SAMPLE_TIME)
+
+                self.assertEqual(len(result.active_incidents), 1 if is_ai else 0)
+                self.assertEqual(result.level, "critical" if is_ai else "ok")
+
     def test_aws_numeric_status_converts_to_human_readable(self) -> None:
         recent_timestamp = int(SAMPLE_TIME.timestamp()) - 86400
         payload = [
