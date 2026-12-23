@@ -569,7 +569,7 @@ def _is_aws_ai_service(service_name: str, summary: str) -> bool:
 
 
 def _aws_status_to_text(status: Any) -> str:
-    status_str = str(status or "")
+    status_str = "" if status is None else str(status)
     if status_str == "0":
         return "resolved"
     elif status_str == "1":
@@ -602,8 +602,9 @@ def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) 
         summary = str(event.get("summary") or "")
         region = event.get("region_name")
         service_name = event.get("service_name") or event.get("service") or "AWS Service"
-        event_status = event.get("status")
-        status_text = str(event_status or "").lower()
+        status_text = _aws_status_to_text(event.get("status"))
+        if status_text.lower() == "resolved":
+            continue
         logs = _coerce_list(event.get("event_log"))
         # Keep the first message if there is no dated log to order by.
         latest_log = logs[0] if logs else {}
@@ -622,18 +623,16 @@ def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) 
             continue
 
         severity = "warn"
-        if status_text == "3":
+        if "critical" in status_text.lower():
             severity = "critical"
         if any(token in summary.lower() for token in ["outage", "disruption", "unavailable"]):
-            severity = "critical"
-        if status_text and status_text not in {"0", "1", "2", "3", "4", "5"} and "critical" in status_text:
             severity = "critical"
 
         active_events.append(
             {
                 "id": event.get("arn"),
                 "name": f"{service_name} / {region}" if region else service_name,
-                "status": _aws_status_to_text(event_status),
+                "status": status_text,
                 "summary": summary,
                 "updated_at": updated_at_dt.isoformat().replace("+00:00", "Z") if updated_at_dt else None,
                 "link": None,

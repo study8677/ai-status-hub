@@ -631,6 +631,35 @@ class MonitorParserTests(unittest.TestCase):
 
         self.assertEqual(result.active_incidents[0]["status"], "critical")
 
+    def test_aws_resolved_codes_do_not_need_an_end_time(self) -> None:
+        for status in (0, "0", 5, "5"):
+            for fields in ({}, {"end": 0}, {"end": "0"}):
+                with self.subTest(status=status, fields=fields):
+                    event = {
+                        "date": int(SAMPLE_TIME.timestamp()),
+                        "service_name": "Amazon Bedrock",
+                        "summary": "Service disruption",
+                        "status": status,
+                        **fields,
+                    }
+                    result = parse_aws_service(json.dumps([event]).encode(), service("AWS", "aws"), SAMPLE_TIME)
+                    self.assertEqual(result.active_incidents, [])
+                    self.assertEqual(result.overall_status, "operational")
+
+    def test_aws_only_active_events_affect_severity(self) -> None:
+        now = int(SAMPLE_TIME.timestamp())
+        event = {"date": now, "service_name": "Amazon Bedrock"}
+        for code, expected in ((1, "degraded_performance"), (3, "major_outage"), ("3", "major_outage")):
+            with self.subTest(code=code):
+                payload = [
+                    {**event, "status": 0, "summary": "Service outage"},
+                    {**event, "status": 3, "end": now},
+                    {**event, "status": code, "arn": "active"},
+                ]
+                result = parse_aws_service(json.dumps(payload).encode(), service("AWS", "aws"), SAMPLE_TIME)
+                self.assertEqual(result.overall_status, expected)
+                self.assertEqual([item["id"] for item in result.active_incidents], ["active"])
+
     def test_aws_ended_events_are_filtered(self) -> None:
         payload = [
             {
