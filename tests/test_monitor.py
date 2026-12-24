@@ -178,6 +178,23 @@ class MonitorParserTests(unittest.TestCase):
         self.assertEqual(result.level, "critical")
         self.assertEqual(len(result.active_incidents), 1)
         self.assertEqual(result.active_incidents[0]["id"], "incidents/gemini-1")
+        self.assertEqual(result.latest_incident_link, "https://example.com/incidents/gemini-1")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_last_run(root, [result], [])
+            render_public_page(root / "last_run.json", root / "public")
+            page = (root / "public/index.html").read_text(encoding="utf-8")
+            self.assertIn('href="https://example.com/incidents/gemini-1"', page)
+
+    def test_gemini_preserves_absolute_and_missing_links(self) -> None:
+        for uri in ("https://status.cloud.google.com/incidents/123", None, ""):
+            with self.subTest(uri=uri):
+                incident = {"id": "123", "service_name": "Gemini", "uri": uri}
+                result = parse_gemini_service(
+                    json.dumps([incident]).encode(), service("Gemini", "gemini"), SAMPLE_TIME
+                )
+                self.assertEqual(result.active_incidents[0]["link"], uri or None)
+                self.assertEqual(result.latest_incident_link, uri or None)
 
     def test_grok_resolved_rss_with_blocked_page_is_ok(self) -> None:
         feed = """<?xml version="1.0" encoding="UTF-8" ?>

@@ -11,6 +11,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
@@ -337,14 +338,15 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
         if status_impact in {"service_disruption", "service_outage"} or severity in {"high", "critical", "major"}:
             derived_level = "critical"
 
+        uri = incident.get("uri")
         relevant.append(
             {
-                "id": incident.get("uri") or incident.get("id"),
+                "id": uri or incident.get("id"),
                 "name": incident.get("name"),
                 "status": status_impact or severity or "service_disruption",
                 "impact": incident.get("severity") or incident.get("status_impact"),
                 "product_scope": products,
-                "link": incident.get("uri"),
+                "link": urllib.parse.urljoin(config.source_url, uri) if isinstance(uri, str) and uri else None,
                 "started_at": incident.get("begin"),
                 "updated_at": incident.get("modified") or incident.get("begin"),
                 "level": derived_level,
