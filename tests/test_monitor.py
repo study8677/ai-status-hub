@@ -384,6 +384,47 @@ class MonitorParserTests(unittest.TestCase):
             page = (root / "public/index.html").read_text(encoding="utf-8")
             self.assertIn('href="https://example.com/incidents/gemini-1"', page)
 
+    def test_gemini_dashboard_counts_distinct_products_at_highest_severity(self) -> None:
+        def incident(product: str, severity: str, number: int) -> dict:
+            return {
+                "id": f"incident-{number}",
+                "affected_products": [{"title": f"Gemini {product}"}],
+                "severity": severity,
+                "begin": utciso(SAMPLE_TIME),
+            }
+
+        reports = [
+            incident("A", "medium", 1),
+            incident("A", "high", 2),
+            incident("B", "medium", 3),
+            incident("C", "medium", 4),
+            incident("D", "high", 5),
+            incident("A", "medium", 6),
+        ]
+        cases = [
+            (reports, "Gemini A critical, Gemini B warn, Gemini C warn, Gemini D critical", ""),
+            (list(reversed(reports)), "Gemini A critical, Gemini D critical, Gemini C warn, Gemini B warn", ""),
+            ([reports[0], reports[5]], "Gemini A warn", ""),
+            (reports + [incident("E", "medium", 7), incident("E", "medium", 8)],
+             "Gemini A critical, Gemini B warn, Gemini C warn, Gemini D critical", "1"),
+        ]
+        for history, expected, overflow in cases:
+            with self.subTest(history=history), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                result = parse_gemini_service(json.dumps(history).encode(), service("Gemini", "gemini"), SAMPLE_TIME)
+                self.assertEqual(len(result.active_incidents), len(history))
+                self.assertEqual(result.level, "critical" if any(i["severity"] == "high" for i in history) else "warn")
+                write_last_run(root, [result], [])
+                snapshot = json.loads((root / "last_run.json").read_text())
+                render_public_page(root / "last_run.json", root / "public")
+                self.assertEqual(json.loads((root / "public/last_run.json").read_text()), snapshot)
+                self.assertEqual(snapshot["services"][0]["components"], result.components)
+                self.assertEqual(snapshot["services"][0]["active_incidents"], result.active_incidents)
+                page = (root / "public/index.html").read_text(encoding="utf-8")
+                en = expected + (f", plus {overflow} more" if overflow else "")
+                zh = expected + (f"，另外 {overflow} 项" if overflow else "")
+                self.assertIn(f'data-i18n-en="{en}" data-i18n-zh="{zh}">{en}</dd>', page)
+
     def test_unusable_incident_collections_become_unknown(self) -> None:
         from unittest import mock
         import monitor

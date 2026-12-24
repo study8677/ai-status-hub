@@ -1361,6 +1361,21 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
         sampled_at_en = _display_time(item.get("time"), "en")
         sampled_at_zh = _display_time(item.get("time"), "zh")
 
+        if item.get("service") == "Gemini":
+            # Collapse the displayed products without changing the snapshot or
+            # the first-seen display order.
+            by_name: Dict[str, Dict[str, Any]] = {}
+            for component in components:
+                if not isinstance(component, dict):
+                    continue
+                name = str(component.get("name", "Component"))
+                previous = by_name.get(name)
+                if previous is None or (
+                    _level_rank(str(component.get("status"))) > _level_rank(str(previous.get("status")))
+                ):
+                    by_name[name] = component
+            components = list(by_name.values())
+
         impacted_components = []
         healthy_components = []
         for component in components:
