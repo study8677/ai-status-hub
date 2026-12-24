@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-24T17:37:10Z",
+  "generated_at": "2026-12-24T22:11:41Z",
   "services": [
     {
       "service": "OpenAI",
-      "time": "2026-12-24T17:37:08Z",
+      "time": "2026-12-24T22:11:41Z",
       "overall_status": "none",
       "components": [
         {
@@ -192,14 +192,14 @@
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 37,
+      "consecutive_recoveries": 38,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": true
     },
     {
       "service": "Claude",
-      "time": "2026-12-24T17:37:09Z",
+      "time": "2026-12-24T22:11:41Z",
       "overall_status": "none",
       "components": [
         {
@@ -256,39 +256,39 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.98,
-      "updated_at": "2026-12-24T16:49:40.866Z",
+      "updated_at": "2026-12-24T21:14:33.388Z",
       "source_url": "https://status.claude.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 13,
+      "consecutive_recoveries": 14,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": true
     },
     {
       "service": "Gemini",
-      "time": "2026-12-24T17:37:09Z",
+      "time": "2026-12-24T22:11:41Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.95,
-      "updated_at": "2026-12-24T17:37:09Z",
+      "updated_at": "2026-12-24T22:11:41Z",
       "source_url": "https://status.cloud.google.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 1850,
+      "consecutive_recoveries": 1851,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false
     },
     {
       "service": "Grok",
-      "time": "2026-12-24T17:37:09Z",
+      "time": "2026-12-24T22:11:41Z",
       "overall_status": "operational",
       "components": [
         {
@@ -299,31 +299,31 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.85,
-      "updated_at": "2026-12-24T17:37:09.643907Z",
+      "updated_at": "2026-12-24T22:11:41.511443Z",
       "source_url": "https://status.x.ai/",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 13,
+      "consecutive_recoveries": 14,
       "anomaly_seconds": null,
       "latest_incident_link": null
     },
     {
       "service": "AWS",
-      "time": "2026-12-24T17:37:09Z",
+      "time": "2026-12-24T22:11:41Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.97,
-      "updated_at": "2026-12-24T17:37:09.797397Z",
+      "updated_at": "2026-12-24T22:11:41.631129Z",
       "source_url": "https://status.aws.amazon.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 557,
+      "consecutive_recoveries": 558,
       "anomaly_seconds": null,
       "latest_incident_link": null
     }
