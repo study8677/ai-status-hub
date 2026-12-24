@@ -1084,8 +1084,9 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
     ]
     for service, item in sorted(summary["services"].items(), key=lambda entry: entry[0]):
         sla_text = f"{item['sla']:.2f}" if item["sla"] is not None else "n/a"
+        service_cell = service.replace("|", r"\|")
         md_lines.append(
-            f"| {service} | {sla_text} | {item['ok']} | {item['warn']} | "
+            f"| {service_cell} | {sla_text} | {item['ok']} | {item['warn']} | "
             f"{item['critical']} | {item['unknown']} | {item['latest_status']} |"
         )
     md_lines.append("")

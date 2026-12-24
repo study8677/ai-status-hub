@@ -1114,6 +1114,54 @@ class MonitorParserTests(unittest.TestCase):
             self.assertIn("| Claude | n/a | 0 | 0 | 0 | 2 | unknown |", report_md)
             self.assertIn("| Gemini | 0.00 | 0 | 0 | 1 | 1 | unknown |", report_md)
 
+    def test_generate_daily_report_escapes_pipes_in_service_table(self) -> None:
+        now = datetime(2026, 6, 19, 15, 0, tzinfo=timezone.utc)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            store = Store(tmp_path / "monitor.db")
+            try:
+                for name, ts, level in (
+                    ("Demo", "2026-06-19T06:00:00Z", "ok"),
+                    ("Gateway | EU", "2026-06-19T06:00:00Z", "ok"),
+                    ("Gateway | EU", "2026-06-19T12:00:00Z", "warn"),
+                    ("Gateway | EU | Backup", "2026-06-19T12:00:00Z", "unknown"),
+                ):
+                    result = self.sample_result()
+                    result.service = name
+                    result.time = result.updated_at = ts
+                    result.level = level
+                    store.save_run(result)
+                report_dir = tmp_path / "reports"
+                summary = generate_daily_report(store, report_dir, now=now)
+            finally:
+                store.conn.close()
+
+            report_json = json.loads((report_dir / "daily-report-2026-06-19.json").read_text(encoding="utf-8"))
+            self.assertEqual(report_json, summary)
+            self.assertEqual(set(report_json["services"]), {"Demo", "Gateway | EU", "Gateway | EU | Backup"})
+            self.assertEqual(report_json["services"]["Gateway | EU"], {
+                "total_checks_24h": 2,
+                "measured_checks_24h": 2,
+                "ok": 1,
+                "warn": 1,
+                "critical": 0,
+                "unknown": 0,
+                "sla": 50.0,
+                "latest_status": "warn",
+                "latest_at": "2026-06-19T12:00:00Z",
+                "recent_incidents": [],
+            })
+
+            report_md = (report_dir / "daily-report-2026-06-19.md").read_text(encoding="utf-8")
+            table_rows = [line for line in report_md.splitlines() if line.startswith("| ")]
+            self.assertEqual(table_rows[1:], [
+                "| Demo | 100.00 | 1 | 0 | 0 | 0 | ok |",
+                r"| Gateway \| EU | 50.00 | 1 | 1 | 0 | 0 | warn |",
+                r"| Gateway \| EU \| Backup | n/a | 0 | 0 | 0 | 1 | unknown |",
+            ])
+            self.assertIn("### Gateway | EU", report_md.splitlines())
+
     def test_generate_daily_report_uses_exact_24h_across_dst_transitions(self) -> None:
         ny = ZoneInfo("America/New_York")
         cases = [
