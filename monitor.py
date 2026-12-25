@@ -229,9 +229,20 @@ def _latest_active_incident(incidents: List[Dict[str, Any]]) -> Optional[Dict[st
     return latest_inc
 
 
+def _grok_explicit_level(text: str) -> Optional[str]:
+    if any(phrase in text for phrase in ("major outage", "service disruption", "service outage")):
+        return "critical"
+    if any(phrase in text for phrase in ("partial outage", "partial degradation")):
+        return "warn"
+    return None
+
+
 def _normalize_status_from_feed_text(text: str) -> str:
     t = (text or "").lower()
-    if "major outage" in t or "service disruption" in t or "outage" in t:
+    explicit = _grok_explicit_level(t)
+    if explicit:
+        return explicit
+    if "outage" in t:
         return "critical"
     if "degraded" in t or "intermittent" in t or "incident" in t or "error" in t:
         return "warn"
@@ -517,9 +528,9 @@ def parse_grok_service(
         lowered = page_text.lower()
         if "all systems operational" in lowered or "all systems are operational" in lowered:
             overall_level = "ok"
-        elif any(text in lowered for text in ("major outage", "service disruption", "service outage")):
-            overall_level = "critical"
-        elif any(text in lowered for text in ("degraded performance", "partial outage", "partial degradation")):
+        elif explicit := _grok_explicit_level(lowered):
+            overall_level = explicit
+        elif "degraded performance" in lowered:
             overall_level = "warn"
         else:
             # An unavailable or unrecognized source is not a provider outage.

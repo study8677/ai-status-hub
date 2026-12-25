@@ -606,6 +606,28 @@ class MonitorParserTests(unittest.TestCase):
                     [] if expected == "ok" else [(title, expected, expected)],
                 )
 
+    def test_grok_sources_agree_on_explicit_severity(self) -> None:
+        config = service("Grok", "grok")
+        cases = [
+            ("API partial outage", "warn", 70),
+            ("API partial degradation", "warn", 70),
+            ("API degraded performance", "warn", 70),
+            ("API partial outage escalated to a major outage", "critical", 20),
+        ]
+        for description, expected_level, expected_score in cases:
+            feed = f"""<rss><channel><item>
+              <title>API status update</title><description>{description}</description>
+              <category>investigating</category>
+            </item></channel></rss>""".encode()
+            page = f"<html><body>{description}</body></html>".encode()
+            for source, page_raw, feed_raw in (("rss", None, feed), ("page", page, None)):
+                with self.subTest(source=source, description=description):
+                    result = parse_grok_service(page_raw, feed_raw, config, SAMPLE_TIME)
+                    self.assertEqual(result.level, expected_level)
+                    self.assertEqual(result.raw_score, expected_score)
+                    if source == "rss":
+                        self.assertEqual([item["severity"] for item in result.active_incidents], [expected_level])
+
     def test_grok_collect_service_when_both_fetches_fail(self) -> None:
         from unittest import mock
         import monitor
