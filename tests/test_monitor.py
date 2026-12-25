@@ -534,6 +534,33 @@ class MonitorParserTests(unittest.TestCase):
         self.assertEqual(result.level, "ok")
         self.assertEqual(result.active_incidents, [])
 
+    def test_grok_rss_status_phrases_with_inline_html_and_nbsp(self) -> None:
+        cases = [
+            ("Status: RESOLVED", "ok", 0),
+            ("Severity: available", "ok", 0),
+            ("<strong>Status:</strong> RESOLVED", "ok", 0),
+            ("Status:&nbsp;RESOLVED", "ok", 0),
+            ("<b>Severity:</b> available", "ok", 0),
+            ("Status: Investigating", "critical", 1),
+        ]
+        for description, expected_level, expected_count in cases:
+            with self.subTest(description=description):
+                feed = f"""<?xml version="1.0" encoding="UTF-8" ?>
+                <rss version="2.0">
+                  <channel>
+                    <lastBuildDate>Wed, 17 Jun 2026 16:43:50 GMT</lastBuildDate>
+                    <item>
+                      <title>API service outage</title>
+                      <description><![CDATA[{description}]]></description>
+                      <pubDate>Wed, 17 Jun 2026 12:13:15 GMT</pubDate>
+                    </item>
+                  </channel>
+                </rss>
+                """
+                result = parse_grok_service(None, feed.encode(), service("Grok", "grok"), SAMPLE_TIME)
+                self.assertEqual(result.level, expected_level)
+                self.assertEqual(len(result.active_incidents), expected_count)
+
     def test_grok_unusable_sources_are_unknown(self) -> None:
         cases = [
             (None, None),

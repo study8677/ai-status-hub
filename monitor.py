@@ -484,7 +484,8 @@ def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], O
         link = (item.findtext("link") or "").strip() or None
         guid = (item.findtext("guid") or "").strip() or None
         published = _parse_rfc_datetime((item.findtext("pubDate") or "").strip())
-        text = f"{title} {desc}".lower()
+        desc_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc)).strip()
+        text = f"{title} {desc_text}".lower()
         categories = {
             (category.text or "").strip().lower()
             for category in item.findall("category")
@@ -494,8 +495,7 @@ def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], O
         is_resolved = (
             "resolved" in categories
             or "available" in categories
-            or "status: resolved" in text
-            or "severity: available" in text
+            or bool(re.search(r"\b(?:status\s*:\s*resolved|severity\s*:\s*available)\b", text))
         )
         if is_resolved:
             continue
