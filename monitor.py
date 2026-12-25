@@ -541,11 +541,7 @@ def parse_grok_service(
             # An unavailable or unrecognized source is not a provider outage.
             overall_level = "unknown"
 
-    updated = feed_updated
-    if not updated:
-        updated = parse_datetime(parse_json_like_field(page_text))
-    if not updated:
-        updated = sample_time
+    updated = feed_updated or parse_datetime(parse_json_like_field(page_text))
 
     latest = incidents[0] if incidents else None
     overall_status = {
@@ -568,7 +564,8 @@ def parse_grok_service(
         active_incident_count=len(incidents) if feed_ok else None,
         raw_score=score_from_level(overall_level),
         confidence=confidence,
-        updated_at=updated.isoformat().replace("+00:00", "Z") if isinstance(updated, datetime) else utciso(sample_time),
+        updated_at=(updated or sample_time).isoformat().replace("+00:00", "Z"),
+        updated_at_from_source=updated is not None,
         source_url=config.source_url,
         level=overall_level,
         error="No usable Grok RSS or status page signal" if overall_level == "unknown" else None,
@@ -716,6 +713,7 @@ def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) 
         raw_score=score_from_level(overall_level),
         confidence=0.97,
         updated_at=updated_at.isoformat().replace("+00:00", "Z"),
+        updated_at_from_source=bool(updated_values),
         source_url=config.source_url,
         level=overall_level,
         latest_incident_link=None,

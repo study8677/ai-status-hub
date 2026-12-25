@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from email.utils import format_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -147,6 +148,53 @@ class MonitorParserTests(unittest.TestCase):
                 html = (root / "public/index.html").read_text(encoding="utf-8")
                 self.assertIn(field("Source updated", *expected), html)
                 self.assertIn(field("Sampled", *rendered_time(2)), html)
+
+    def test_aws_and_grok_source_time_provenance(self) -> None:
+        def field(label: str, en: str, zh: str) -> str:
+            return f'>{label}</dt><dd data-i18n-en="{en}" data-i18n-zh="{zh}">{en}</dd>'
+
+        sampled = "2026-06-19T02:00:00Z"
+        sampled_display = (
+            "2026-06-19 10:00:00 Beijing / 2026-06-19 02:00:00 UTC",
+            "2026-06-19 10:00:00 北京时间 / 2026-06-19 02:00:00 UTC",
+        )
+        earlier = SAMPLE_TIME.replace(hour=1)
+        cases = [
+            (None, ("Unavailable", "暂无数据")),
+            (SAMPLE_TIME, sampled_display),
+            (earlier, (
+                "2026-06-19 09:00:00 Beijing / 2026-06-19 01:00:00 UTC",
+                "2026-06-19 09:00:00 北京时间 / 2026-06-19 01:00:00 UTC",
+            )),
+        ]
+        for stamp, display in cases:
+            aws_event = {"service_name": "Amazon Bedrock", "status": "1", "summary": "Increased Error Rates"}
+            rss_date = ""
+            page_date = ""
+            if stamp is not None:
+                aws_event["date"] = int(stamp.timestamp())
+                rss_date = f"<lastBuildDate>{format_datetime(stamp, usegmt=True)}</lastBuildDate>"
+                page_date = f'<script>const lastBuildDate = "{utciso(stamp)}";</script>'
+            rss = f"<rss><channel>{rss_date}<item><title>API degraded performance</title></item></channel></rss>"
+            page = f"<html>API partial degradation{page_date}</html>"
+            results = [
+                ("aws", parse_aws_service(json.dumps([aws_event]).encode(), service("AWS", "aws"), SAMPLE_TIME)),
+                ("grok rss", parse_grok_service(None, rss.encode(), service("Grok", "grok"), SAMPLE_TIME)),
+                ("grok page", parse_grok_service(page.encode(), None, service("Grok", "grok"), SAMPLE_TIME)),
+            ]
+            for source, result in results:
+                with self.subTest(source=source, stamp=stamp), tempfile.TemporaryDirectory() as tmp:
+                    self.assertEqual(result.level, "warn")
+                    root = Path(tmp)
+                    write_last_run(root, [result], [])
+                    render_public_page(root / "last_run.json", root / "public")
+                    row = json.loads((root / "public/last_run.json").read_text(encoding="utf-8"))["services"][0]
+                    self.assertIs(row.get("updated_at_from_source"), stamp is not None)
+                    self.assertEqual(row["time"], sampled)
+                    self.assertEqual(row["updated_at"], utciso(stamp) if stamp is not None else sampled)
+                    html = (root / "public/index.html").read_text(encoding="utf-8")
+                    self.assertIn(field("Source updated", *display), html)
+                    self.assertIn(field("Sampled", *sampled_display), html)
 
     def test_statuspage_error_without_message_has_no_provider_time(self) -> None:
         from unittest import mock
