@@ -65,6 +65,11 @@
             "type": "object"
           }
         },
+        "active_incident_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Full count of qualifying active incidents before any display cap, when available. May be absent in older snapshots or when incident data is unavailable."
+        },
         "raw_score": {
           "type": "integer",
           "minimum": 0,
