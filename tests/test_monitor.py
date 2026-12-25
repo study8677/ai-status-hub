@@ -1447,5 +1447,123 @@ class MonitorParserTests(unittest.TestCase):
             self.assertIn('href="https://example.com/gemini-inc"', card_html)
 
 
+    def test_active_incident_count_preserves_grok_and_aws_display_caps(self) -> None:
+        now = int(SAMPLE_TIME.timestamp())
+        for kind, cap in (("grok", 30), ("aws", 25)):
+            for count in (0, cap, cap + 1):
+                with self.subTest(kind=kind, count=count):
+                    if kind == "grok":
+                        items = "".join(
+                            f"<item><title>API {'major outage' if count > cap and i == count - 1 else 'degraded performance'} {i}</title>"
+                            f"<guid>fixture-{i}</guid><category>investigating</category></item>"
+                            for i in range(count)
+                        )
+                        items += (
+                            "<item><title>API major outage</title><guid>resolved</guid>"
+                            "<category>resolved</category></item>"
+                        )
+                        result = parse_grok_service(
+                            None, f"<rss><channel>{items}</channel></rss>".encode(),
+                            service("Custom Grok", kind), SAMPLE_TIME,
+                        )
+                    else:
+                        events = [
+                            {
+                                "arn": f"fixture-{i}", "date": now, "service_name": "Amazon Bedrock",
+                                "region_name": f"fixture-{i}",
+                                "status": 3 if count > cap and i == count - 1 else 1,
+                            }
+                            for i in range(count)
+                        ] + [
+                            {"arn": "resolved", "date": now, "service_name": "Amazon Bedrock", "status": 5},
+                            {"arn": "ended", "date": now, "service_name": "Amazon Bedrock", "status": 3, "end": now},
+                            {"arn": "stale", "date": now - 31 * 86400, "service_name": "Amazon Bedrock", "status": 3},
+                            {"arn": "unrelated", "date": now, "service_name": "Amazon EC2", "status": 3},
+                        ]
+                        result = parse_aws_service(
+                            json.dumps(events).encode(), service("Custom AWS", kind), SAMPLE_TIME,
+                        )
+                    self.assertEqual([x["id"] for x in result.active_incidents], [
+                        f"fixture-{i}" for i in range(min(count, cap))
+                    ])
+                    self.assertEqual(result.level, "critical" if count > cap else "warn" if count else "ok")
+                    self.assertEqual(result.to_payload().get("active_incident_count"), count)
+                    self.assert_dashboard_active_count(result.to_payload(), str(count))
+
+    def assert_dashboard_active_count(self, item, expected: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            snapshot = root / "snapshot.json"
+            snapshot.write_text(json.dumps({"services": [item], "alerts": []}), encoding="utf-8")
+            render_public_page(snapshot, root / "public")
+            page = (root / "public/index.html").read_text(encoding="utf-8")
+            start = page.index('<div class="score-row">')
+            end = page.index("</div>", start)
+            score_row = page[start:end]
+            self.assertIn(f"<strong>{expected}</strong>", score_row)
+            if expected.startswith("≥"):
+                self.assertIn("Active (at least)", score_row)
+                self.assertIn("进行中（至少）", score_row)
+            else:
+                self.assertNotIn("Active (at least)", score_row)
+
+    def test_legacy_dashboard_count_is_lower_bound_at_possible_caps(self) -> None:
+        row = self.sample_result().to_payload()
+        row["service"] = "Custom legacy service"
+        row.pop("active_incident_count", None)
+        for size in (0, 24, 25, 26, 30, 31):
+            with self.subTest(size=size):
+                row["active_incidents"] = [{"name": f"fixture-{i}"} for i in range(size)]
+                expected = f"≥{size}" if size in (25, 30) else str(size)
+                self.assert_dashboard_active_count(row, expected)
+
+    def test_dashboard_count_rejects_malformed_or_inconsistent_values(self) -> None:
+        row = self.sample_result().to_payload()
+        row["service"] = "Custom capped source"
+        row["active_incidents"] = [{"name": f"fixture-{i}"} for i in range(25)]
+        for value in (None, True, False, -1, 24, "26", 26.0):
+            with self.subTest(value=value):
+                row["active_incident_count"] = value
+                self.assert_dashboard_active_count(row, "≥25")
+        row["active_incident_count"] = 25
+        self.assert_dashboard_active_count(row, "25")
+        row["active_incident_count"] = 26
+        self.assert_dashboard_active_count(row, "26")
+
+    def test_uncapped_and_unavailable_sources_keep_count_semantics(self) -> None:
+        # New successful uncapped snapshots explicitly record exact counts even
+        # when the number happens to match a capped parser's display limit.
+        statuspage = parse_statuspage_service(
+            json.dumps({
+                "status": {"indicator": "minor"},
+                "incidents": [{"id": f"fixture-{i}", "status": "investigating"} for i in range(25)],
+            }).encode(), service("Custom Statuspage"), SAMPLE_TIME,
+        )
+        self.assertEqual(statuspage.to_payload().get("active_incident_count"), 25)
+        self.assert_dashboard_active_count(statuspage.to_payload(), "25")
+        gemini = parse_gemini_service(
+            json.dumps([
+                {"id": f"fixture-{i}", "affected_products": [{"title": "Gemini"}],
+                 "severity": "medium", "begin": utciso(SAMPLE_TIME)}
+                for i in range(30)
+            ]).encode(), service("Custom Gemini", "gemini"), SAMPLE_TIME,
+        )
+        self.assertEqual(gemini.to_payload().get("active_incident_count"), 30)
+        self.assert_dashboard_active_count(gemini.to_payload(), "30")
+
+        for page, level in ((None, "unknown"), (b"all systems operational", "ok")):
+            with self.subTest(level=level):
+                fallback = parse_grok_service(page, None, service("Custom Grok", "grok"), SAMPLE_TIME)
+                self.assertEqual(fallback.level, level)
+                self.assertNotIn("active_incident_count", fallback.to_payload())
+                self.assert_dashboard_active_count(fallback.to_payload(), "0")
+
+    def test_active_incident_count_is_optional_in_public_schema(self) -> None:
+        schema = json.loads((Path(__file__).resolve().parents[1] / "docs/schema/last_run.schema.json").read_text())
+        row = schema["$defs"]["service"]
+        self.assertNotIn("active_incident_count", row["required"])
+        self.assertEqual(row["properties"]["active_incident_count"]["type"], "integer")
+        self.assertEqual(row["properties"]["active_incident_count"]["minimum"], 0)
+
 if __name__ == "__main__":
     unittest.main()
