@@ -179,11 +179,14 @@ class CheckResult:
     anomaly_seconds: Optional[int] = None
     latest_incident_link: Optional[str] = None
     updated_at_from_source: Optional[bool] = None
+    active_incident_count: Optional[int] = None
 
     def to_payload(self) -> Dict[str, Any]:
         payload = asdict(self)
         if self.updated_at_from_source is None:
             del payload["updated_at_from_source"]
+        if self.active_incident_count is None:
+            del payload["active_incident_count"]
         payload["time"] = self.time
         return payload
 
@@ -316,6 +319,7 @@ def parse_statuspage_service(raw: bytes, config: ServiceConfig, sample_time: dat
         overall_status=indicator,
         components=_unique_components(components),
         active_incidents=incidents,
+        active_incident_count=len(incidents),
         raw_score=score_from_level(overall_level),
         confidence=0.98,
         updated_at=source_time if reported else utciso(sample_time),
@@ -425,6 +429,7 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
         overall_status="degraded_performance" if overall_level == "warn" else ("major_outage" if overall_level == "critical" else "operational"),
         components=_unique_components(components),
         active_incidents=relevant,
+        active_incident_count=len(relevant),
         raw_score=score_from_level(overall_level),
         confidence=0.95,
         updated_at=updated_at,
@@ -560,6 +565,7 @@ def parse_grok_service(
         overall_status=overall_status,
         components=[{"name": "xAI System", "status": overall_level}],
         active_incidents=incidents[:30],
+        active_incident_count=len(incidents) if feed_ok else None,
         raw_score=score_from_level(overall_level),
         confidence=confidence,
         updated_at=updated.isoformat().replace("+00:00", "Z") if isinstance(updated, datetime) else utciso(sample_time),
@@ -706,6 +712,7 @@ def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) 
         overall_status="operational" if overall_level == "ok" else ("degraded_performance" if overall_level == "warn" else "major_outage"),
         components=components,
         active_incidents=active_events[:25],
+        active_incident_count=len(active_events),
         raw_score=score_from_level(overall_level),
         confidence=0.97,
         updated_at=updated_at.isoformat().replace("+00:00", "Z"),
@@ -1360,7 +1367,16 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
         else:
             incident_label_en = "No active incident reported"
             incident_label_zh = "暂无进行中事件"
-        active_count = len(incidents)
+        active_count = item.get("active_incident_count")
+        count_is_lower_bound = False
+        if type(active_count) is not int or active_count < len(incidents):
+            active_count = len(incidents)
+            # Old snapshots do not retain the parser kind. A list of exactly
+            # 25 or 30 incidents may have been capped, even for custom names.
+            count_is_lower_bound = active_count in (25, 30)
+        active_count_text = f"≥{active_count}" if count_is_lower_bound else str(active_count)
+        active_label_en = "Active (at least)" if count_is_lower_bound else "Active"
+        active_label_zh = "进行中（至少）" if count_is_lower_bound else "进行中"
         duration_en = _format_seconds(item.get("anomaly_seconds"), "en")
         duration_zh = _format_seconds(item.get("anomaly_seconds"), "zh")
         confidence = f"{float(item.get('confidence', 0) or 0):.2f}"
@@ -1426,8 +1442,8 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
               <div class="score-row">
                 <strong>{score}</strong>
                 {_i18n_text("Score", "分数")}
-                <strong>{active_count}</strong>
-                {_i18n_text("Active", "进行中")}
+                <strong>{active_count_text}</strong>
+                {_i18n_text(active_label_en, active_label_zh)}
                 <strong {_i18n_attrs(duration_en, duration_zh)}>{duration_en}</strong>
                 {_i18n_text("Duration", "持续")}
               </div>
