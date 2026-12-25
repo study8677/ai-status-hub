@@ -36,8 +36,11 @@ Service row fields:
 | `overall_status` | Provider-specific normalized status text. |
 | `raw_score` | 100 for OK, 70 for warn, 20 for critical, 50 for unknown. |
 | `confidence` | Parser confidence in the current source. |
-| `active_incidents` | Official incidents still considered active. |
+| `active_incidents` | Official incidents still considered active, capped for display where applicable. |
+| `active_incident_count` | Optional full count of qualifying active incidents from the parsed source before any display cap. Absent in older snapshots or when incident data is unavailable. |
 | `source_url` | Official source page. |
+
+Grok displays at most 30 incidents and AWS at most 25. When the full count is absent, a list of exactly 25 or 30 may be truncated; the dashboard shows a lower bound (for example, ≥25) without assuming the historical total or relying on a configured service name.
 
 Example:
 
