@@ -794,6 +794,7 @@ class Store:
               consec_bad INTEGER NOT NULL DEFAULT 0,
               consec_ok INTEGER NOT NULL DEFAULT 0,
               alert_active INTEGER NOT NULL DEFAULT 0,
+              critical_notified INTEGER NOT NULL DEFAULT 0,
               first_bad_at INTEGER,
               updated_at INTEGER NOT NULL
             )
@@ -812,6 +813,19 @@ class Store:
             )
             """
         )
+        columns = {row["name"] for row in cur.execute("PRAGMA table_info(service_state)")}
+        if "critical_notified" not in columns:
+            cur.execute("BEGIN")
+            cur.execute("ALTER TABLE service_state ADD COLUMN critical_notified INTEGER NOT NULL DEFAULT 0")
+            # The latest sample may be OK or UNKNOWN while a critical alert is still active.
+            cur.execute(
+                """
+                UPDATE service_state SET critical_notified = 1
+                WHERE alert_active = 1 AND (level = 'critical' OR (
+                    SELECT level FROM alerts WHERE service = service_state.service ORDER BY id DESC LIMIT 1
+                ) = 'critical')
+                """
+            )
         self.conn.commit()
 
     def get_state(self, service: str) -> sqlite3.Row:
@@ -827,6 +841,7 @@ class Store:
             "consec_bad": 0,
             "consec_ok": 0,
             "alert_active": 0,
+            "critical_notified": 0,
             "first_bad_at": None,
             "updated_at": int(time.time()),
         }
@@ -839,20 +854,23 @@ class Store:
         consec_ok: int,
         alert_active: int,
         first_bad_at: Optional[int],
+        critical_notified: bool = False,
     ) -> None:
         self.conn.execute(
             """
-            INSERT INTO service_state (service, level, consec_bad, consec_ok, alert_active, first_bad_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO service_state (
+                service, level, consec_bad, consec_ok, alert_active, first_bad_at, critical_notified, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(service) DO UPDATE SET
               level=excluded.level,
               consec_bad=excluded.consec_bad,
               consec_ok=excluded.consec_ok,
               alert_active=excluded.alert_active,
+              critical_notified=excluded.critical_notified,
               first_bad_at=excluded.first_bad_at,
               updated_at=excluded.updated_at
             """,
-            (service, level, consec_bad, consec_ok, alert_active, first_bad_at, int(time.time())),
+            (service, level, consec_bad, consec_ok, alert_active, first_bad_at, critical_notified, int(time.time())),
         )
         self.conn.commit()
 
@@ -909,6 +927,7 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
     consec_bad = int(state["consec_bad"])
     consec_ok = int(state["consec_ok"])
     alert_active = bool(state["alert_active"])
+    critical_notified = bool(state["critical_notified"])
     first_bad_at = state["first_bad_at"]
 
     alerts: List[Dict[str, Any]] = []
@@ -933,7 +952,9 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
                 }
             )
             alert_active = True
-        elif alert_active and current_level == "warn" and observed == "critical":
+            critical_notified = observed == "critical"
+        elif alert_active and not critical_notified and observed == "critical":
+            critical_notified = True
             alerts.append(
                 {
                     "type": "escalate",
@@ -955,6 +976,7 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
                     }
                 )
                 alert_active = False
+                critical_notified = False
                 first_bad_at = None
         else:
             consec_ok += 1
@@ -974,7 +996,9 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
     if first_bad_at and observed in {"warn", "critical"}:
         result.anomaly_seconds = max(0, now_ts - int(first_bad_at))
 
-    store.upsert_state(result.service, observed, consec_bad, consec_ok, int(alert_active), first_bad_at)
+    store.upsert_state(
+        result.service, observed, consec_bad, consec_ok, int(alert_active), first_bad_at, critical_notified
+    )
     return alerts
 
 
