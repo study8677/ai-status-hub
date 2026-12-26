@@ -898,6 +898,59 @@ class MonitorParserTests(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_critical_notification_once_per_active_alert(self) -> None:
+        cases = [
+            ("warn warn critical critical", [(1, "alert"), (2, "escalate")]),
+            ("warn warn ok critical critical", [(1, "alert"), (3, "escalate")]),
+            ("warn warn unknown critical critical", [(1, "alert"), (3, "escalate")]),
+            ("warn warn ok ok critical critical", [(1, "alert"), (3, "recover"), (5, "alert")]),
+            ("critical critical warn critical", [(1, "alert")]),
+            (
+                "warn warn critical warn critical ok ok warn warn critical ok ok",
+                [(1, "alert"), (2, "escalate"), (6, "recover"), (8, "alert"), (9, "escalate"), (11, "recover")],
+            ),
+        ]
+        for trace, expected in cases:
+            with self.subTest(trace=trace), tempfile.TemporaryDirectory() as tmpdir:
+                events = []
+                for i, level in enumerate(trace.split()):
+                    result = self.sample_result()
+                    result.time = f"2026-06-19T02:{i * 5:02d}:00Z"
+                    result.level = level
+                    # Each scheduled check opens the database afresh.
+                    store = Store(Path(tmpdir) / "monitor.db")
+                    try:
+                        events.extend((i, event["type"]) for event in evaluate_transition(store, result))
+                    finally:
+                        store.close()
+                self.assertEqual(events, expected)
+
+    def test_migration_preserves_active_alert_severity_after_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "monitor.db"
+            store = Store(path)
+            try:
+                store.conn.execute("ALTER TABLE service_state DROP COLUMN critical_notified")
+                for service_name, severity in [("A", "critical"), ("B", "warn")]:
+                    store.conn.execute(
+                        "INSERT INTO service_state (service, level, alert_active, updated_at) VALUES (?, 'unknown', 1, 1)",
+                        (service_name,),
+                    )
+                    store.save_alert(service_name, "alert", severity, "first alert", 1)
+            finally:
+                store.close()
+
+            store = Store(path)
+            try:
+                for service_name, expected in [("A", []), ("B", ["escalate"])]:
+                    result = self.sample_result()
+                    result.service = service_name
+                    result.level = "critical"
+                    events = evaluate_transition(store, result)
+                    self.assertEqual([event["type"] for event in events], expected)
+            finally:
+                store.close()
+
     def test_last_run_contains_schema_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             output_dir = Path(tmpdir)
