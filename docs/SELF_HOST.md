@@ -32,6 +32,14 @@ For repeated local execution:
 python3 monitor.py loop --interval 60
 ```
 
+Use the global `--report-dir` option before the command to change the report location, for example `python3 monitor.py --report-dir ./daily run`. The loop interval must be at least one second.
+
+## Fetch limits
+
+The monitor connects directly to public HTTP and HTTPS endpoints. It does not use environment proxy settings. It verifies TLS certificates and limits each response to 10 MiB and each request to five redirects. HTTPS redirects must stay on HTTPS.
+
+For local testing, configure a literal `127.0.0.1` or `[::1]` URL. Local redirects must keep the same scheme, host and port.
+
 ## Add a Service
 
 1. Add an entry in `services.json`.

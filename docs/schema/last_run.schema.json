@@ -85,7 +85,7 @@
         },
         "updated_at_from_source": {
           "type": "boolean",
-          "description": "On Statuspage rows, whether updated_at came from the provider. Absent when provenance was not recorded."
+          "description": "All four parsers set this to true when the timestamp comes from the provider and false when it falls back to sampling time. Older snapshots may omit this field."
         },
         "source_url": {
           "type": "string"

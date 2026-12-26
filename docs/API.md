@@ -30,8 +30,8 @@ Service row fields:
 |---|---|
 | `service` | Service name. |
 | `time` | When the monitor sampled the service. |
-| `updated_at` | For Statuspage services, the provider’s update timestamp, or the sampling time as a fallback. |
-| `updated_at_from_source` | On new Statuspage rows, `false` means the provider update time is unavailable. Older snapshots and other providers omit this field; equal timestamps alone do not establish provenance. |
+| `updated_at` | The provider’s update timestamp, or the sampling time when unavailable. |
+| `updated_at_from_source` | All four parsers set this to `true` when the timestamp comes from the provider and `false` when it falls back to sampling time. Older snapshots may omit this field. |
 | `level` | `ok`, `warn`, `critical`, or `unknown`. |
 | `overall_status` | Provider-specific normalized status text. |
 | `raw_score` | 100 for OK, 70 for warn, 20 for critical, 50 for unknown. |
@@ -89,7 +89,7 @@ print({"freshness": freshness, "generated_at": raw_ts})
 GET /output/events.ndjson
 ```
 
-Append-only NDJSON for samples and alert transitions.
+Rolling NDJSON for samples and alert transitions. Each run retains complete records from the last 30 days, up to 25,000,000 bytes, dropping the oldest records when space runs out.
 
 ## Daily Reports
 
@@ -98,4 +98,4 @@ GET /reports/daily-report-YYYY-MM-DD.json
 GET /reports/daily-report-YYYY-MM-DD.md
 ```
 
-Reports summarize the last 24 hours from local SQLite state restored through the `gh-pages` branch. The Markdown report prints the exact UTC reporting window (`window.start` to `window.end`) below its heading, because the filename date alone reflects the report cutoff date (which can be midnight UTC or an earlier/later cutoff time during a run).
+Reports include the latest sample for up to 30 distinct incidents per service and summarize the last 24 hours from local SQLite state restored through the `gh-pages` branch. The Markdown report prints the exact UTC reporting window (`window.start` to `window.end`) below its heading, because the filename date alone reflects the report cutoff date (which can be midnight UTC or an earlier/later cutoff time during a run).
