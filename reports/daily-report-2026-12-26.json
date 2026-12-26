@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-26T14:36:30Z",
+  "generated_at": "2026-12-26T19:05:56Z",
   "window": {
-    "start": "2026-12-25T14:36:30Z",
-    "end": "2026-12-26T14:36:30Z"
+    "start": "2026-12-25T19:05:56Z",
+    "end": "2026-12-26T19:05:56Z"
   },
   "services": {
     "OpenAI": {
@@ -14,7 +14,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-26T14:36:29Z",
+      "latest_at": "2026-12-26T19:05:55Z",
       "recent_incidents": []
     },
     "Claude": {
@@ -26,7 +26,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-26T14:36:29Z",
+      "latest_at": "2026-12-26T19:05:55Z",
       "recent_incidents": []
     },
     "Gemini": {
@@ -38,7 +38,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-26T14:36:30Z",
+      "latest_at": "2026-12-26T19:05:55Z",
       "recent_incidents": []
     },
     "Grok": {
@@ -50,7 +50,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-26T14:36:30Z",
+      "latest_at": "2026-12-26T19:05:55Z",
       "recent_incidents": []
     },
     "AWS": {
@@ -62,7 +62,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-26T14:36:30Z",
+      "latest_at": "2026-12-26T19:05:56Z",
       "recent_incidents": []
     }
   }
