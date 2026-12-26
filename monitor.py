@@ -543,7 +543,7 @@ def parse_grok_service(
 
     updated = feed_updated or parse_datetime(parse_json_like_field(page_text))
 
-    latest = incidents[0] if incidents else None
+    latest = _latest_active_incident(incidents)
     overall_status = {
         "ok": "operational",
         "warn": "degraded_performance",

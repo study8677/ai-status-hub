@@ -738,6 +738,21 @@ class MonitorParserTests(unittest.TestCase):
                     [] if expected == "ok" else [(title, expected, expected)],
                 )
 
+    def test_grok_latest_link_uses_publication_time_instead_of_feed_order(self) -> None:
+        items = [
+            "<item><title>API error</title><link>https://example.com/first</link></item>",
+            "<item><title>API degraded</title><link>https://example.com/latest</link>"
+            "<pubDate>Fri, 19 Jun 2026 01:30:00 GMT</pubDate></item>",
+            "<item><title>API outage</title><link>https://example.com/older</link>"
+            "<pubDate>Fri, 19 Jun 2026 01:00:00 GMT</pubDate></item>",
+        ]
+        for entries, expected in [(items, "latest"), (items[:1], "first")]:
+            with self.subTest(expected=expected):
+                feed = f"<rss><channel>{''.join(entries)}</channel></rss>".encode()
+                result = parse_grok_service(None, feed, service("Grok", "grok"), SAMPLE_TIME)
+                self.assertEqual(result.latest_incident_link, f"https://example.com/{expected}")
+                self.assertEqual(result.active_incidents[0]["name"], "API error")
+
     def test_grok_severity_uses_active_feed_beyond_display_limit(self) -> None:
         warnings = [
             (f"API degraded performance {number}", "investigating")
