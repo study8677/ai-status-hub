@@ -3,18 +3,26 @@ from __future__ import annotations
 import argparse
 import email.utils
 import html
+import http.client
+import ipaddress
 import json
+import math
+import os
 import random
 import re
+import secrets
+import signal
+import socket
 import sqlite3
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
+from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,28 +43,35 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _as_utc(ts: datetime) -> datetime:
+    if ts.tzinfo is None:
+        return ts.replace(tzinfo=timezone.utc)
+    return ts.astimezone(timezone.utc)
+
+
 def utciso(ts: Optional[datetime] = None) -> str:
-    return (ts or utcnow()).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return _as_utc(ts or utcnow()).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def utcfromtimestamp(ts: Optional[int]) -> datetime:
-    return datetime.fromtimestamp(ts or int(time.time()), tz=timezone.utc)
+    return datetime.fromtimestamp(int(time.time()) if ts is None else ts, tz=timezone.utc)
 
 
 def parse_datetime(value: Any) -> Optional[datetime]:
     if not value or not isinstance(value, str):
         return None
     value = value.strip()
-    if value.endswith("Z"):
-        value = value[:-1] + "+00:00"
+    iso = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
     try:
-        return dt.astimezone(timezone.utc) if (dt := datetime.fromisoformat(value)).utcoffset() is not None else None
-    except Exception:
-        pass
+        dt = datetime.fromisoformat(iso)
+    except ValueError:
+        try:
+            dt = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
     try:
-        dt = email.utils.parsedate_to_datetime(value)  # offset-free dates are rejected below
         return dt.astimezone(timezone.utc) if dt.utcoffset() is not None else None
-    except Exception:
+    except OverflowError:
         return None
 
 
@@ -104,48 +119,133 @@ def score_from_level(level: str) -> int:
 
 
 def decode_text(payload: bytes) -> str:
-    for enc in ("utf-8", "utf-16", "utf-16-le", "utf-16-be"):
-        try:
-            return payload.decode(enc)
-        except Exception:
-            continue
-    return payload.decode("utf-8", errors="replace")
+    if payload.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return payload.decode("utf-16", errors="replace")
+    # JSON, RSS and HTML start with ASCII syntax, including whitespace.
+    if len(payload) >= 2 and (payload[0] == 0) != (payload[1] == 0):
+        encoding = "utf-16-be" if payload[0] == 0 else "utf-16-le"
+        return payload.decode(encoding, errors="replace")
+    try:
+        return payload.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return payload.decode("cp1252", errors="replace")
 
 
 def read_json(payload: bytes) -> Any:
     return json.loads(decode_text(payload))
 
 
-def http_get(url: str, timeout: int = 25, accept_json: bool = False, allow_unverified: bool = False) -> bytes:
+def _safe_http_url(url: Any, base: Optional[str] = None) -> Optional[str]:
+    if not isinstance(url, str) or re.search(r"[\x00-\x1f\x7f\\]", url):
+        return None
+    url = url.strip()
+    if not url or url.startswith("//") or any(c.isspace() for c in url):
+        return None
+    try:
+        if base:
+            url = urllib.parse.urljoin(base, url)
+        parts = urllib.parse.urlsplit(url)
+        if (parts.scheme not in {"http", "https"} or not parts.hostname
+                or parts.username is not None or "%" in parts.netloc or parts.port == 0):
+            return None
+    except ValueError:
+        return None
+    return url
+
+
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+MAX_REDIRECTS = 5
+
+
+def _public_connection(address, timeout, source_address):
+    # Connect to the checked numeric address, keeping the original host for
+    # HTTP Host and TLS hostname verification. Never resolve a name twice.
+    host, port = address
+    addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    for *_, sockaddr in addresses:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if not ip.is_global or ip.is_multicast or ip.is_reserved or (ip.version == 6 and ip.is_site_local):
+            raise ValueError("non-public fetch address")
+    last_error = OSError("no addresses found")
+    for *_, sockaddr in addresses:
+        try:
+            return socket.create_connection(sockaddr[:2], timeout, source_address)
+        except OSError as exc:
+            last_error = exc
+    raise last_error
+
+
+def http_get(url: str, timeout: int = 25, accept_json: bool = False) -> bytes:
     headers = {
         "User-Agent": "Mozilla/5.0 (compatible; AIStatusMonitor/1.0)",
         "Accept": "application/json, text/plain, */*" if accept_json else "*/*",
     }
-    req = urllib.request.Request(url, headers=headers, method="GET")
-    if allow_unverified:
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        return urllib.request.urlopen(req, timeout=timeout, context=context).read()
-    return urllib.request.urlopen(req, timeout=timeout).read()
+    url = _safe_http_url(url)
+    if not url:
+        raise ValueError("expected an absolute HTTP(S) URL")
+    origin = urllib.parse.urlsplit(url)
+    local = origin.hostname in {"127.0.0.1", "::1"}
+    for hop in range(MAX_REDIRECTS + 1):
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme == "https":
+            conn = http.client.HTTPSConnection(
+                parts.hostname, parts.port or 443, timeout=timeout, context=ssl.create_default_context()
+            )
+        else:
+            conn = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=timeout)
+        # An explicitly configured loopback URL may only redirect locally
+        # while it stays on the original scheme, host and port.
+        local = local and parts.scheme == origin.scheme and parts.netloc == origin.netloc
+        if not local:
+            conn._create_connection = _public_connection
+        target = parts.path or "/"
+        if parts.query:
+            target += "?" + parts.query
+        with closing(conn):
+            conn.request("GET", target, headers=headers)
+            with conn.getresponse() as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.getheader("Location")
+                    if not location or hop == MAX_REDIRECTS:
+                        raise ValueError("missing redirect location or too many redirects")
+                    next_url = _safe_http_url(urllib.parse.urljoin(url, location))
+                    if not next_url or (parts.scheme == "https" and urllib.parse.urlsplit(next_url).scheme != "https"):
+                        raise ValueError("unsafe redirect")
+                    url = next_url
+                    continue
+                if not 200 <= response.status < 300:
+                    raise urllib.error.HTTPError(url, response.status, response.reason, response.headers, None)
+                data = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(data) > MAX_RESPONSE_BYTES:
+                    raise ValueError("response exceeds max size")
+                if response.length:
+                    raise http.client.IncompleteRead(data, response.length)
+                return data
 
 
 def fetch_with_retry(url: str, timeout: int = 25, retries: int = 3, accept_json: bool = False) -> bytes:
-    last_error: Optional[BaseException] = None
-    for attempt in range(1, max(1, retries) + 1):
+    for attempt in range(max(1, retries)):
+        retry_after = None
         try:
-            return http_get(url, timeout=timeout, accept_json=accept_json, allow_unverified=False)
-        except Exception as exc:
-            last_error = exc
-            if "amazonaws.com" in url:
-                try:
-                    return http_get(url, timeout=timeout, accept_json=accept_json, allow_unverified=True)
-                except Exception as fallback_exc:
-                    last_error = fallback_exc
-            if attempt >= retries:
-                break
-            time.sleep(min(8, 1 << (attempt - 1)) + random.uniform(0, 0.35))
-    raise RuntimeError(f"fetch failed for {url}: {last_error}")
+            return http_get(url, timeout=timeout, accept_json=accept_json)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            if attempt + 1 >= retries or (exc.code < 500 and exc.code not in (408, 429)):
+                raise
+            retry_after = ((exc.headers or {}).get("Retry-After") or "").strip()
+        except (OSError, http.client.HTTPException) as exc:
+            if attempt + 1 >= retries or isinstance(exc, ssl.SSLCertVerificationError):
+                detail = type(exc).__name__
+                if message := str(exc).strip():
+                    detail += f": {message}"
+                raise RuntimeError(f"fetch failed for {url} on attempt {attempt + 1}: {detail}") from exc
+        delay = min(8, 2 ** min(attempt, 3)) + random.uniform(0, 0.35)
+        if retry_after:
+            if retry_after.isascii() and retry_after.isdigit():
+                delay = min(30, float(retry_after))
+            elif until := parse_datetime(retry_after):
+                delay = min(30, max(0, (until - utcnow()).total_seconds()))
+        time.sleep(delay)
 
 
 @dataclass
@@ -197,14 +297,14 @@ def _coerce_list(value: Any) -> List[Dict[str, Any]]:
     return [x for x in value if isinstance(x, dict)]
 
 
-def _require_incident_collection(value: Any, provider: str) -> List[Dict[str, Any]]:
+def _require_records(value: Any, label: str) -> List[Dict[str, Any]]:
     # An explicit empty array is a valid healthy feed. Unsupported shapes
     # and nonempty arrays with no records must reach the unknown-source path.
     if not isinstance(value, list):
-        raise ValueError(f"{provider} incident collection must be an array")
+        raise ValueError(f"{label} must be an array")
     records = _coerce_list(value)
     if value and not records:
-        raise ValueError(f"{provider} incident collection contains no usable records")
+        raise ValueError(f"{label} contains no usable records")
     return records
 
 
@@ -212,8 +312,8 @@ def _incident_is_active(incident: Dict[str, Any]) -> bool:
     ended = incident.get("resolved_at") or incident.get("end") or incident.get("resolved") or incident.get("closed_at")
     if ended:
         return False
-    status = str(incident.get("status") or incident.get("state") or incident.get("status_impact") or "").lower()
-    if status in {"resolved", "closed", "complete", "completed"}:
+    status = str(incident.get("status") or incident.get("state") or incident.get("status_impact") or "").strip().lower()
+    if status in {"resolved", "closed", "complete", "completed", "postmortem"}:
         return False
     return True
 
@@ -266,30 +366,43 @@ def _unique_components(components: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 
 def parse_statuspage_service(raw: bytes, config: ServiceConfig, sample_time: datetime) -> CheckResult:
     data = read_json(raw)
-    status_payload = data.get("status") or {}
-    indicator = (status_payload.get("indicator") or "unknown").lower()
+    if not isinstance(data, dict):
+        raise ValueError("Statuspage response must be an object")
+    status_payload = data.get("status", {})
+    page = data.get("page", {})
+    if not isinstance(status_payload, dict) or not isinstance(page, dict):
+        raise ValueError("Statuspage status and page must be objects")
+    indicator = status_payload.get("indicator", "unknown")
+    if not isinstance(indicator, str):
+        raise ValueError("Statuspage indicator must be a string")
+    indicator = indicator.strip().lower() or "unknown"
     overall_level = level_from_indicator(indicator)
 
     components = [
-        {"name": comp.get("name", "Unknown"), "status": comp.get("status", "unknown"), "updated_at": comp.get("updated_at")}
-        for comp in _coerce_list(data.get("components"))
+        {
+            "name": str(comp.get("name") or "Unknown"),
+            "status": str(comp.get("status") or "unknown"),
+            "updated_at": comp.get("updated_at"),
+        }
+        for comp in _require_records(data.get("components", []), "Statuspage components")
     ]
 
     incidents = []
-    for inc in _coerce_list(data.get("incidents")):
-        inc_status = str(inc.get("status") or "").lower()
-        if inc_status in {"resolved", "closed", "complete", "completed"}:
+    for inc in _require_records(data.get("incidents", []), "Statuspage incident collection"):
+        if not _incident_is_active(inc):
             continue
+        inc_status = str(inc.get("status") or "").lower()
+        shortlink = _safe_http_url(inc.get("shortlink"))
         incidents.append(
             {
                 "id": inc.get("id"),
                 "name": inc.get("name"),
                 "status": inc_status or "active",
                 "impact": inc.get("impact"),
-                "shortlink": inc.get("shortlink") or None,
+                "shortlink": shortlink,
                 "started_at": inc.get("created_at"),
                 "updated_at": inc.get("updated_at"),
-                "url": inc.get("shortlink") or inc.get("url"),
+                "url": shortlink or _safe_http_url(inc.get("url")),
             }
         )
 
@@ -297,17 +410,16 @@ def parse_statuspage_service(raw: bytes, config: ServiceConfig, sample_time: dat
         c_level = level_from_indicator(str(comp.get("status")))
         if c_level == "critical":
             overall_level = "critical"
-        elif c_level == "warn" and overall_level == "ok":
+        elif c_level == "warn" and overall_level in {"ok", "unknown"}:
             overall_level = "warn"
 
     for inc in incidents:
         impact = str(inc.get("impact") or "").lower()
         if impact in {"critical", "major", "major_outage", "service_disruption", "service_outage"}:
             overall_level = "critical"
-        elif impact in {"minor", "degraded", "partial_outage"} and overall_level == "ok":
+        elif impact in {"minor", "degraded", "partial_outage"} and overall_level in {"ok", "unknown"}:
             overall_level = "warn"
 
-    page = data.get("page") or {}
     source_time = page.get("updated_at")
     reported = parse_datetime(source_time) is not None
     latest_inc = _latest_active_incident(incidents)
@@ -333,11 +445,11 @@ def parse_statuspage_service(raw: bytes, config: ServiceConfig, sample_time: dat
 def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetime) -> CheckResult:
     data = read_json(raw)
     if isinstance(data, dict):
-        incidents = _require_incident_collection(data.get("incidents"), "Gemini")
+        incidents = _require_records(data.get("incidents"), "Gemini incident collection")
         service_updated_at = data.get("updated_at")
-        source = data.get("summary", {})
+        source = data["summary"] if isinstance(data.get("summary"), dict) else {}
     else:
-        incidents = _require_incident_collection(data, "Gemini")
+        incidents = _require_records(data, "Gemini incident collection")
         service_updated_at = None
         source = {}
 
@@ -371,16 +483,17 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
             derived_level = "critical"
 
         uri = incident.get("uri")
+        modified = incident.get("modified")
         relevant.append(
             {
                 "id": uri or incident.get("id"),
-                "name": incident.get("name"),
+                "name": incident.get("name") or incident.get("external_desc"),
                 "status": status_impact or severity or "service_disruption",
                 "impact": incident.get("severity") or incident.get("status_impact"),
                 "product_scope": products,
-                "link": urllib.parse.urljoin(config.source_url, uri) if isinstance(uri, str) and uri else None,
+                "link": _safe_http_url(uri, config.source_url),
                 "started_at": incident.get("begin"),
-                "updated_at": incident.get("modified") or incident.get("begin"),
+                "updated_at": modified if parse_datetime(modified) else incident.get("begin"),
                 "level": derived_level,
             }
         )
@@ -391,18 +504,11 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
             if item.get("level") == "critical":
                 overall_level = "critical"
                 break
-        latest_inc = relevant[0]
-        latest_dt = parse_datetime(latest_inc.get("updated_at"))
-        for item in relevant:
-            dt = parse_datetime(item.get("updated_at"))
-            if dt and (latest_dt is None or dt > latest_dt):
-                latest_dt = dt
-                latest_inc = item
-        latest_link = latest_inc.get("link")
     else:
         overall_level = "ok"
-        latest_link = None
-        latest_dt = None
+    latest_inc = _latest_active_incident(relevant) or {}
+    latest_link = latest_inc.get("link")
+    latest_dt = parse_datetime(latest_inc.get("updated_at"))
 
     components = []
     for incident in relevant:
@@ -410,10 +516,10 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
             components.append({"name": str(product), "status": incident.get("level")})
 
     source_updated_at = source.get("updated_at")
-    if isinstance(source_updated_at, str) and source_updated_at.strip():
+    if parse_datetime(source_updated_at):
         updated_at = source_updated_at
         reported = True
-    elif isinstance(service_updated_at, str) and service_updated_at.strip():
+    elif parse_datetime(service_updated_at):
         updated_at = service_updated_at
         reported = True
     elif latest_dt:
@@ -462,16 +568,28 @@ def parse_json_like_field(text: str) -> Optional[str]:
     return None
 
 
+# Stop incomplete tags at the next '<'. Once a script or style starts, consume
+# through its closing tag or EOF so nested openers never rescan the same suffix.
+_GROK_TAG = re.compile(r"<[^<>]+>")
+_GROK_HIDDEN_BLOCK = re.compile(
+    r"<(script|style)(?=[\s/>])[^<>]*>.*?(?:</\1\s*>|\Z)", re.IGNORECASE | re.DOTALL
+)
+
+
 def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], Optional[datetime], bool]:
     if not feed_raw:
         return [], None, False
 
     feed_text = decode_text(feed_raw)
+    if "\x00" in feed_text or re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", feed_text, re.IGNORECASE):
+        return [], None, False
     try:
         root = ET.fromstring(feed_text)
     except ET.ParseError:
         return [], None, False
 
+    for element in root.iter():
+        element.tag = element.tag.rsplit("}", 1)[-1]
     channel = root.find("channel") if root.tag == "rss" else None
     if channel is None:
         return [], None, False
@@ -481,10 +599,10 @@ def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], O
     for item in channel.findall("item"):
         title = (item.findtext("title") or "").strip()
         desc = html.unescape((item.findtext("description") or "").strip())
-        link = (item.findtext("link") or "").strip() or None
-        guid = (item.findtext("guid") or "").strip() or None
+        link = _safe_http_url(item.findtext("link"))
+        guid = (item.findtext("guid") or "").strip()[:1024] or None
         published = _parse_rfc_datetime((item.findtext("pubDate") or "").strip())
-        desc_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc)).strip()
+        desc_text = re.sub(r"\s+", " ", _GROK_TAG.sub(" ", desc)).strip()
         text = f"{title} {desc_text}".lower()
         categories = {
             (category.text or "").strip().lower()
@@ -504,7 +622,7 @@ def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], O
             incidents.append(
                 {
                     "id": guid,
-                    "name": title,
+                    "name": title[:1024],
                     "status": derived,
                     "severity": derived,
                     "link": link,
@@ -530,7 +648,9 @@ def parse_grok_service(
     elif feed_ok:
         overall_level = "ok"
     else:
-        lowered = page_text.lower()
+        visible = _GROK_HIDDEN_BLOCK.sub(" ", page_text)
+        visible = html.unescape(_GROK_TAG.sub(" ", visible))
+        lowered = " ".join(visible.lower().split())
         if "all systems operational" in lowered or "all systems are operational" in lowered:
             overall_level = "ok"
         elif explicit := _grok_explicit_level(lowered):
@@ -544,10 +664,11 @@ def parse_grok_service(
     updated = feed_updated
     if not updated:
         updated = parse_datetime(parse_json_like_field(page_text))
-    if not updated:
-        updated = sample_time
 
-    latest = incidents[0] if incidents else None
+    latest = _latest_active_incident(incidents)
+    displayed = incidents[:30]
+    if latest and latest not in displayed:
+        displayed[-1] = latest
     overall_status = {
         "ok": "operational",
         "warn": "degraded_performance",
@@ -564,11 +685,12 @@ def parse_grok_service(
         time=utciso(sample_time),
         overall_status=overall_status,
         components=[{"name": "xAI System", "status": overall_level}],
-        active_incidents=incidents[:30],
+        active_incidents=displayed,
         active_incident_count=len(incidents) if feed_ok else None,
         raw_score=score_from_level(overall_level),
         confidence=confidence,
-        updated_at=updated.isoformat().replace("+00:00", "Z") if isinstance(updated, datetime) else utciso(sample_time),
+        updated_at=utciso(updated or sample_time),
+        updated_at_from_source=updated is not None,
         source_url=config.source_url,
         level=overall_level,
         error="No usable Grok RSS or status page signal" if overall_level == "unknown" else None,
@@ -580,7 +702,7 @@ def _epoch_to_datetime(value: Any) -> Optional[datetime]:
     if value in (None, "") or isinstance(value, bool):
         return None
     try:
-        return datetime.fromtimestamp(int(value), tz=timezone.utc)
+        return datetime.fromtimestamp(float(value), tz=timezone.utc)
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 
@@ -633,20 +755,18 @@ def _aws_status_to_text(status: Any) -> str:
 
 def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) -> CheckResult:
     data = read_json(raw)
-    events = _require_incident_collection(data, "AWS")
+    events = _require_records(data, "AWS incident collection")
     active_events = []
     stale_cutoff_days = 30
 
     for event in events:
-        if not isinstance(event, dict):
-            continue
         ended = event.get("end")
         if ended not in (None, "", 0, "0"):
             continue
 
         summary = str(event.get("summary") or "")
         region = event.get("region_name")
-        service_name = event.get("service_name") or event.get("service") or "AWS Service"
+        service_name = str(event.get("service_name") or event.get("service") or "AWS Service")
         status_text = _aws_status_to_text(event.get("status"))
         if status_text.lower() == "resolved":
             continue
@@ -696,7 +816,7 @@ def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) 
     components = [
         {
             "name": evt.get("name"),
-            "status": "degraded" if overall_level in {"warn", "critical"} else "operational",
+            "status": "major_outage" if evt["severity"] == "critical" else "degraded_performance",
             "region": evt.get("region"),
         }
         for evt in active_events[:25]
@@ -715,7 +835,8 @@ def parse_aws_service(raw: bytes, config: ServiceConfig, sample_time: datetime) 
         active_incident_count=len(active_events),
         raw_score=score_from_level(overall_level),
         confidence=0.97,
-        updated_at=updated_at.isoformat().replace("+00:00", "Z"),
+        updated_at=utciso(updated_at),
+        updated_at_from_source=bool(updated_values),
         source_url=config.source_url,
         level=overall_level,
         latest_incident_link=None,
@@ -731,18 +852,25 @@ def collect_service(config: ServiceConfig) -> CheckResult:
         raw = fetch_with_retry(config.summary_url, timeout=config.timeout, retries=config.retries, accept_json=True)
         return parse_gemini_service(raw, config, sample_time)
     if config.kind == "grok":
-        page_raw = None
-        try:
-            page_raw = fetch_with_retry(config.summary_url, timeout=config.timeout, retries=config.retries)
-        except Exception:
-            page_raw = None
-        feed_raw = None
+        errors = []
         if config.feed_url:
             try:
-                feed_raw = fetch_with_retry(config.feed_url, timeout=config.timeout, retries=max(1, config.retries - 1))
-            except Exception:
-                feed_raw = None
-        return parse_grok_service(page_raw, feed_raw, config, sample_time)
+                feed_raw = fetch_with_retry(config.feed_url, timeout=config.timeout, retries=config.retries)
+            except Exception as exc:
+                errors.append(f"RSS: {exc}")
+            else:
+                result = parse_grok_service(None, feed_raw, config, sample_time)
+                if result.level != "unknown":
+                    return result
+        try:
+            page_raw = fetch_with_retry(config.summary_url, timeout=config.timeout, retries=config.retries)
+        except Exception as exc:
+            errors.append(f"page: {exc}")
+            page_raw = None
+        result = parse_grok_service(page_raw, None, config, sample_time)
+        if result.error and errors:
+            result.error += " (" + "; ".join(errors) + ")"
+        return result
     if config.kind == "aws":
         raw = fetch_with_retry(config.summary_url, timeout=config.timeout, retries=config.retries, accept_json=False)
         return parse_aws_service(raw, config, sample_time)
@@ -753,10 +881,25 @@ class Store:
     def __init__(self, db_path: Path = DEFAULT_DB) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.db_path))
+        self.conn = sqlite3.connect(str(self.db_path), isolation_level=None, timeout=30)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self._migrate()
+        try:
+            with self.transaction():
+                self._migrate()
+        except sqlite3.DatabaseError:
+            self.conn.close()
+            raise
+
+    @contextmanager
+    def transaction(self):
+        if self.conn.in_transaction:
+            yield
+            return
+        with self.conn:
+            # Serialize writers before reading state, including across processes.
+            self.conn.execute("BEGIN IMMEDIATE")
+            yield
 
     def _migrate(self) -> None:
         cur = self.conn.cursor()
@@ -796,6 +939,7 @@ class Store:
               consec_bad INTEGER NOT NULL DEFAULT 0,
               consec_ok INTEGER NOT NULL DEFAULT 0,
               alert_active INTEGER NOT NULL DEFAULT 0,
+              alert_level TEXT,
               first_bad_at INTEGER,
               updated_at INTEGER NOT NULL
             )
@@ -814,7 +958,19 @@ class Store:
             )
             """
         )
-        self.conn.commit()
+        if "alert_level" not in {row["name"] for row in cur.execute("PRAGMA table_info(service_state)")}:
+            cur.execute("ALTER TABLE service_state ADD COLUMN alert_level TEXT")
+            cur.execute("""
+                UPDATE service_state SET alert_level = COALESCE(
+                    (SELECT CASE WHEN level IN ('warn', 'critical') THEN level END
+                     FROM alerts WHERE service = service_state.service
+                     ORDER BY id DESC LIMIT 1),
+                    service_state.level
+                ) WHERE alert_active = 1
+            """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_runs_ts ON runs(ts)")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_incidents_run_id ON incidents(run_id)")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts)")
 
     def get_state(self, service: str) -> sqlite3.Row:
         row = self.conn.execute(
@@ -829,6 +985,7 @@ class Store:
             "consec_bad": 0,
             "consec_ok": 0,
             "alert_active": 0,
+            "alert_level": None,
             "first_bad_at": None,
             "updated_at": int(time.time()),
         }
@@ -841,50 +998,51 @@ class Store:
         consec_ok: int,
         alert_active: int,
         first_bad_at: Optional[int],
+        alert_level: Optional[str] = None,
     ) -> None:
         self.conn.execute(
             """
-            INSERT INTO service_state (service, level, consec_bad, consec_ok, alert_active, first_bad_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO service_state (service, level, consec_bad, consec_ok, alert_active, first_bad_at, updated_at, alert_level)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(service) DO UPDATE SET
               level=excluded.level,
               consec_bad=excluded.consec_bad,
               consec_ok=excluded.consec_ok,
               alert_active=excluded.alert_active,
+              alert_level=excluded.alert_level,
               first_bad_at=excluded.first_bad_at,
               updated_at=excluded.updated_at
             """,
-            (service, level, consec_bad, consec_ok, alert_active, first_bad_at, int(time.time())),
+            (service, level, consec_bad, consec_ok, alert_active, first_bad_at, int(time.time()), alert_level),
         )
-        self.conn.commit()
 
     def save_run(self, result: CheckResult) -> int:
-        ts = int(datetime.fromisoformat(result.time.replace("Z", "+00:00")).timestamp())
-        cur = self.conn.execute(
-            """
-            INSERT INTO runs(ts, service, level, score, overall_status, confidence, raw_score, updated_at, source_url, payload)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                ts,
-                result.service,
-                result.level,
-                result.raw_score,
-                result.overall_status,
-                result.confidence,
-                result.raw_score,
-                result.updated_at,
-                result.source_url,
-                json.dumps(result.to_payload(), ensure_ascii=False),
-            ),
-        )
-        run_id = int(cur.lastrowid)
-        for incident in result.active_incidents:
-            self.conn.execute(
-                "INSERT INTO incidents(run_id, service, payload) VALUES (?, ?, ?)",
-                (run_id, result.service, json.dumps(incident, ensure_ascii=False)),
+        with self.transaction():
+            ts = int(datetime.fromisoformat(result.time.replace("Z", "+00:00")).timestamp())
+            cur = self.conn.execute(
+                """
+                INSERT INTO runs(ts, service, level, score, overall_status, confidence, raw_score, updated_at, source_url, payload)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ts,
+                    result.service,
+                    result.level,
+                    result.raw_score,
+                    result.overall_status,
+                    result.confidence,
+                    result.raw_score,
+                    result.updated_at,
+                    result.source_url,
+                    json.dumps(result.to_payload(), ensure_ascii=False),
+                ),
             )
-        self.conn.commit()
+            run_id = int(cur.lastrowid)
+            for incident in result.active_incidents:
+                self.conn.execute(
+                    "INSERT INTO incidents(run_id, service, payload) VALUES (?, ?, ?)",
+                    (run_id, result.service, json.dumps(incident, ensure_ascii=False)),
+                )
         return run_id
 
     def save_alert(self, service: str, alert_type: str, level: str, message: str, run_id: int) -> None:
@@ -892,14 +1050,12 @@ class Store:
             "INSERT INTO alerts(ts, service, type, level, message, run_id) VALUES (?, ?, ?, ?, ?, ?)",
             (int(time.time()), service, alert_type, level, message, run_id),
         )
-        self.conn.commit()
 
     def prune(self, retention_days: int = 30) -> None:
         cutoff = int((utcnow() - timedelta(days=retention_days)).timestamp())
-        self.conn.execute("DELETE FROM runs WHERE ts < ?", (cutoff,))
-        self.conn.execute("DELETE FROM incidents WHERE run_id NOT IN (SELECT id FROM runs)")
-        self.conn.execute("DELETE FROM alerts WHERE ts < ?", (cutoff,))
-        self.conn.commit()
+        with self.transaction():
+            self.conn.execute("DELETE FROM runs WHERE ts < ?", (cutoff,))
+            self.conn.execute("DELETE FROM alerts WHERE ts < ?", (cutoff,))
 
     def close(self) -> None:
         self.conn.close()
@@ -911,6 +1067,7 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
     consec_bad = int(state["consec_bad"])
     consec_ok = int(state["consec_ok"])
     alert_active = bool(state["alert_active"])
+    alert_level = state["alert_level"]
     first_bad_at = state["first_bad_at"]
 
     alerts: List[Dict[str, Any]] = []
@@ -920,7 +1077,8 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
     if observed in {"warn", "critical"}:
         if current_level in {"ok", "unknown"}:
             consec_bad = 1
-            first_bad_at = now_ts
+            if not alert_active or first_bad_at is None:
+                first_bad_at = now_ts
         else:
             consec_bad += 1
         consec_ok = 0
@@ -935,7 +1093,9 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
                 }
             )
             alert_active = True
-        elif alert_active and current_level == "warn" and observed == "critical":
+            alert_level = observed
+        elif alert_active and alert_level != "critical" and observed == "critical":
+            alert_level = observed
             alerts.append(
                 {
                     "type": "escalate",
@@ -945,23 +1105,20 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
                 }
             )
     elif observed == "ok":
-        if alert_active:
-            consec_ok += 1
-            if consec_ok >= 2:
-                alerts.append(
-                    {
-                        "type": "recover",
-                        "service": result.service,
-                        "level": "ok",
-                        "message": f"{result.service} recovered",
-                    }
-                )
-                alert_active = False
-                first_bad_at = None
-        else:
-            consec_ok += 1
-            if current_level not in {"ok", "unknown"}:
-                first_bad_at = None
+        consec_ok += 1
+        if alert_active and consec_ok >= 2:
+            alerts.append(
+                {
+                    "type": "recover",
+                    "service": result.service,
+                    "level": "ok",
+                    "message": f"{result.service} recovered",
+                }
+            )
+            alert_active = False
+            alert_level = None
+        if not alert_active:
+            first_bad_at = None
         consec_bad = 0
     else:
         # Source failures are monitor health problems, not provider incidents.
@@ -972,15 +1129,37 @@ def evaluate_transition(store: Store, result: CheckResult) -> List[Dict[str, Any
     result.level = observed
     result.consecutive_anomalies = consec_bad if observed in {"warn", "critical"} else 0
     result.consecutive_recoveries = consec_ok if observed == "ok" else 0
-    result.first_anomaly_at = utcfromtimestamp(first_bad_at).isoformat().replace("+00:00", "Z") if first_bad_at else None
-    if first_bad_at and observed in {"warn", "critical"}:
+    result.first_anomaly_at = utciso(utcfromtimestamp(first_bad_at)) if first_bad_at is not None else None
+    result.anomaly_seconds = None
+    if first_bad_at is not None and observed in {"warn", "critical"}:
         result.anomaly_seconds = max(0, now_ts - int(first_bad_at))
 
-    store.upsert_state(result.service, observed, consec_bad, consec_ok, int(alert_active), first_bad_at)
+    store.upsert_state(result.service, observed, consec_bad, consec_ok, int(alert_active), first_bad_at, alert_level)
     return alerts
 
 
-def write_last_run(output_dir: Path, results: List[CheckResult], alerts: List[Dict[str, Any]]) -> None:
+@contextmanager
+def _atomic_output(path: Path):
+    # Exclusive creation honors the process umask for new files. Keep existing
+    # permissions when replacing an output on the same filesystem.
+    temporary = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    stream = temporary.open("xb")
+    try:
+        with stream:
+            with suppress(FileNotFoundError):
+                temporary.chmod(path.stat().st_mode & 0o777)
+            yield stream
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _atomic_write_text(path: Path, content: str) -> None:
+    with _atomic_output(path) as stream:
+        stream.write(content.encode("utf-8"))
+
+
+def write_last_run(output_dir: Path, results: List[CheckResult], alerts: List[Dict[str, Any]]) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": SCHEMA_VERSION,
@@ -988,71 +1167,114 @@ def write_last_run(output_dir: Path, results: List[CheckResult], alerts: List[Di
         "services": [result.to_payload() for result in results],
         "alerts": alerts,
     }
-    with open(output_dir / "last_run.json", "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, ensure_ascii=False, indent=2)
+    _atomic_write_text(output_dir / "last_run.json", json.dumps(payload, ensure_ascii=False, indent=2))
+    return payload
+
+
+MAX_EVENT_BYTES = 25_000_000
 
 
 def append_events_ndjson(output_dir: Path, results: List[CheckResult], alerts: List[Dict[str, Any]], run_id_map: Dict[str, int]) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / "events.ndjson"
-    with open(path, "a", encoding="utf-8") as fh:
-        for result in results:
-            row = result.to_payload()
-            row["type"] = "sample"
-            row["run_id"] = run_id_map.get(result.service)
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-        for alert in alerts:
-            alert_row = {
-                "type": "alert",
-                "ts": utciso(),
-                "service": alert["service"],
-                "level": alert["level"],
-                "kind": alert["type"],
-                "message": alert["message"],
-            }
-            fh.write(json.dumps(alert_row, ensure_ascii=False) + "\n")
+    cutoff = utcnow() - timedelta(days=30)
+    lines = deque()
+    size = 0
+
+    def retain(row, line):
+        nonlocal size
+        stamp = parse_datetime(row.get("time") or row.get("ts"))
+        if stamp is None or stamp < cutoff or len(line) > MAX_EVENT_BYTES:
+            return
+        lines.append(line)
+        size += len(line)
+        while size > MAX_EVENT_BYTES:
+            size -= len(lines.popleft())
+
+    if path.exists():
+        with path.open("rb") as stream:
+            # Only the last complete records can fit, even for a legacy oversized log.
+            if stream.seek(0, os.SEEK_END) > MAX_EVENT_BYTES:
+                stream.seek(-MAX_EVENT_BYTES - 1, os.SEEK_END)
+                stream.readline()
+            else:
+                stream.seek(0)
+            for line in stream:
+                try:
+                    row = json.loads(line.decode("utf-8"))
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(row, dict):
+                    retain(row, line.rstrip(b"\r\n") + b"\n")
+
+    for result in results:
+        row = result.to_payload()
+        row.update(type="sample", run_id=run_id_map.get(result.service))
+        retain(row, (json.dumps(row, ensure_ascii=False) + "\n").encode())
+    for alert in alerts:
+        row = {
+            "type": "alert", "ts": utciso(), "service": alert["service"],
+            "level": alert["level"], "kind": alert["type"], "message": alert["message"],
+        }
+        retain(row, (json.dumps(row, ensure_ascii=False) + "\n").encode())
+    with _atomic_output(path) as stream:
+        stream.writelines(lines)
+
+
+def _markdown_text(value: Any, *, table: bool = False) -> str:
+    text = html.escape(" ".join(str(value or "").split()), quote=False)
+    text = re.sub(r"([\\`*_\[\]~])", r"\\\1", text)
+    return text.replace("|", r"\|") if table else text
 
 
 def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
-    now = now or utcnow()
+    now = _as_utc(now or utcnow())
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     report_dir.mkdir(parents=True, exist_ok=True)
     until = int(now.timestamp())
     since = until - 86400
     rows = store.conn.execute(
-        "SELECT service, ts, level, overall_status, updated_at, payload FROM runs WHERE ts >= ? AND ts <= ? ORDER BY ts ASC",
+        "SELECT service, ts, level FROM runs WHERE ts >= ? AND ts <= ? ORDER BY ts, id",
         (since, until),
     ).fetchall()
     incidents = store.conn.execute(
         """
         SELECT incidents.service, incidents.payload, runs.ts
-        FROM incidents
-        JOIN runs ON incidents.run_id = runs.id
+        FROM runs JOIN incidents ON incidents.run_id = runs.id
         WHERE runs.ts >= ? AND runs.ts <= ?
-        ORDER BY runs.ts DESC
-        LIMIT 30
+        ORDER BY runs.ts DESC, runs.id DESC, incidents.id DESC
         """,
         (since, until),
-    ).fetchall()
+    )
 
     by_service: Dict[str, List[sqlite3.Row]] = defaultdict(list)
     for row in rows:
         by_service[row["service"]].append(row)
 
     recent_incidents: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    seen = defaultdict(set)
     for item in incidents:
+        service = item["service"]
+        if len(recent_incidents[service]) >= 30:
+            continue
         try:
             payload = json.loads(item["payload"])
-        except Exception:
+        except (ValueError, TypeError):
             continue
         if not isinstance(payload, dict):
             continue
-        recent_incidents[item["service"]].append(
+        # Keep the newest sample for each provider incident. Without an ID,
+        # only collapse identical records.
+        key = str(payload["id"]) if payload.get("id") else item["payload"]
+        if key in seen[service]:
+            continue
+        seen[service].add(key)
+        recent_incidents[service].append(
             {
                 "time": utcfromtimestamp(int(item["ts"])).isoformat().replace("+00:00", "Z"),
-                "name": payload.get("name"),
+                "name": _incident_name(payload),
                 "status": payload.get("status"),
-                "link": payload.get("link") or payload.get("url"),
+                "link": _safe_http_url(payload.get("link") or payload.get("url")),
             }
         )
 
@@ -1089,8 +1311,7 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
         }
 
     json_path = report_dir / f"daily-report-{start.strftime('%Y-%m-%d')}.json"
-    with open(json_path, "w", encoding="utf-8") as fh:
-        json.dump(summary, fh, ensure_ascii=False, indent=2)
+    _atomic_write_text(json_path, json.dumps(summary, ensure_ascii=False, indent=2))
 
     md_lines = [
         f"# Daily status report {start.strftime('%Y-%m-%d')}",
@@ -1102,26 +1323,25 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
     ]
     for service, item in sorted(summary["services"].items(), key=lambda entry: entry[0]):
         sla_text = f"{item['sla']:.2f}" if item["sla"] is not None else "n/a"
-        service_cell = service.replace("|", r"\|")
+        service_cell = _markdown_text(service, table=True)
         md_lines.append(
             f"| {service_cell} | {sla_text} | {item['ok']} | {item['warn']} | "
-            f"{item['critical']} | {item['unknown']} | {item['latest_status']} |"
+            f"{item['critical']} | {item['unknown']} | {_markdown_text(item['latest_status'], table=True)} |"
         )
     md_lines.append("")
-    md_lines.append("## 最近 30 条事件")
+    md_lines.append("## 各服务最近 30 条事件")
     for service, item in sorted(summary["services"].items(), key=lambda entry: entry[0]):
-        md_lines.append(f"### {service}")
-        service_incidents = item["recent_incidents"][:10]
+        md_lines.append(f"### {_markdown_text(service)}")
+        service_incidents = item["recent_incidents"]
         if not service_incidents:
             md_lines.append("- 无事件记录")
             continue
         for inc in service_incidents:
-            md_lines.append(f"- {inc['time']} | {inc.get('status', '')} | {inc.get('name', '')}")
+            md_lines.append(f"- {inc['time']} | {_markdown_text(inc.get('status'))} | {_markdown_text(inc.get('name'))}")
         md_lines.append("")
 
     md_path = report_dir / f"daily-report-{start.strftime('%Y-%m-%d')}.md"
-    with open(md_path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(md_lines))
+    _atomic_write_text(md_path, "\n".join(md_lines))
 
     return summary
 
@@ -1154,17 +1374,13 @@ def _format_seconds(seconds: Any, lang: str = "zh") -> str:
 def _display_time(value: Any, lang: str = "zh") -> str:
     dt = parse_datetime(value)
     if not dt:
-        return html.escape(str(value or "-"))
-    beijing = dt.astimezone(timezone(timedelta(hours=8)))
-    if lang == "en":
-        return (
-            f"{html.escape(beijing.strftime('%Y-%m-%d %H:%M:%S'))} Beijing"
-            f" / {html.escape(dt.strftime('%Y-%m-%d %H:%M:%S'))} UTC"
-        )
-    return (
-        f"{html.escape(beijing.strftime('%Y-%m-%d %H:%M:%S'))} 北京时间"
-        f" / {html.escape(dt.strftime('%Y-%m-%d %H:%M:%S'))} UTC"
-    )
+        return str(value or "-")
+    try:
+        beijing = dt.astimezone(timezone(timedelta(hours=8)))
+    except OverflowError:
+        return "-"
+    label = "Beijing" if lang == "en" else "北京时间"
+    return f"{beijing:%Y-%m-%d %H:%M:%S} {label} / {dt:%Y-%m-%d %H:%M:%S} UTC"
 
 
 def _next_schedule_time(value: Any, lang: str = "zh") -> str:
@@ -1174,7 +1390,10 @@ def _next_schedule_time(value: Any, lang: str = "zh") -> str:
     base = dt.replace(second=0, microsecond=0)
     next_minute = ((base.minute // 5) + 1) * 5
     if next_minute >= 60:
-        next_dt = (base.replace(minute=0) + timedelta(hours=1))
+        try:
+            next_dt = base.replace(minute=0) + timedelta(hours=1)
+        except OverflowError:
+            return "-"
     else:
         next_dt = base.replace(minute=next_minute)
     return _display_time(next_dt.isoformat().replace("+00:00", "Z"), lang)
@@ -1190,6 +1409,7 @@ def _level_label(level: str) -> str:
 
 
 def _html_link(url: Optional[str], label: str) -> str:
+    url = _safe_http_url(url)
     if not url:
         return ""
     safe_url = html.escape(str(url), quote=True)
@@ -1205,6 +1425,7 @@ def _i18n_text(en: str, zh: str) -> str:
 
 
 def _html_link_i18n(url: Optional[str], en: str, zh: str) -> str:
+    url = _safe_http_url(url)
     if not url:
         return ""
     safe_url = html.escape(str(url), quote=True)
@@ -1265,7 +1486,7 @@ Sitemap: {SITE_URL}sitemap.xml
   <text x="82" y="82" font-family="Arial, sans-serif" font-size="20" fill="{level_color}">{level_text} / {level.upper()}</text>
 </svg>
 """
-    og_svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="AI Status Hub official status dashboard">
+    og_svg = """<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="AI Status Hub official status dashboard">
   <rect width="1200" height="630" fill="#f6f7f9"/>
   <rect x="70" y="62" width="1060" height="506" rx="18" fill="#ffffff" stroke="#d9dee7"/>
   <text x="110" y="128" font-family="Arial, sans-serif" font-size="48" font-weight="800" fill="#18212f">AI Status Hub</text>
@@ -1299,17 +1520,21 @@ Sitemap: {SITE_URL}sitemap.xml
 
 def write_public_assets(public_dir: Path, generated_at: str, worst_level: str) -> None:
     for name, payload in _public_asset_payloads(generated_at, worst_level).items():
-        with open(public_dir / name, "w", encoding="utf-8") as fh:
-            fh.write(payload)
+        _atomic_write_text(public_dir / name, payload)
     schema_source = ROOT_DIR / "docs" / "schema"
     if schema_source.exists():
         schema_target = public_dir / "schema"
         schema_target.mkdir(parents=True, exist_ok=True)
         for schema_file in schema_source.glob("*.json"):
-            with open(schema_file, "r", encoding="utf-8") as src:
-                payload = src.read()
-            with open(schema_target / schema_file.name, "w", encoding="utf-8") as dst:
-                dst.write(payload)
+            _atomic_write_text(schema_target / schema_file.name, schema_file.read_text(encoding="utf-8"))
+
+
+def _number(value: Any) -> float:
+    try:
+        number = float(value)
+        return number if math.isfinite(number) else 0
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 
 def render_public_page(last_run_path: Path, public_dir: Path) -> None:
@@ -1318,8 +1543,10 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
     with open(last_run_path, "r", encoding="utf-8") as fh:
         data = json.load(fh)
 
+    if not isinstance(data, dict):
+        raise ValueError("snapshot must be an object")
     services = sorted(
-        data.get("services", []),
+        _coerce_list(data.get("services")),
         key=lambda item: (-_level_rank(str(item.get("level"))), str(item.get("service", ""))),
     )
     level_counts = Counter(_safe_level(item.get("level")) for item in services)
@@ -1349,13 +1576,13 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
     for item in services:
         level = _safe_level(item.get("level"))
         service = html.escape(str(item.get("service", "")))
-        score = int(item.get("raw_score", 0) or 0)
+        score = int(_number(item.get("raw_score")))
         status = html.escape(str(item.get("overall_status", "")))
         source_url = str(item.get("source_url") or "")
         incident_link = str(item.get("latest_incident_link") or "")
         source_error = str(item.get("error") or "")
-        incidents = item.get("active_incidents") if isinstance(item.get("active_incidents"), list) else []
-        components = item.get("components") if isinstance(item.get("components"), list) else []
+        incidents = _coerce_list(item.get("active_incidents"))
+        components = _coerce_list(item.get("components"))
         latest_incident = _latest_active_incident(incidents) or {}
         if latest_incident:
             incident_label_en = _incident_name(latest_incident)
@@ -1379,7 +1606,7 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
         active_label_zh = "进行中（至少）" if count_is_lower_bound else "进行中"
         duration_en = _format_seconds(item.get("anomaly_seconds"), "en")
         duration_zh = _format_seconds(item.get("anomaly_seconds"), "zh")
-        confidence = f"{float(item.get('confidence', 0) or 0):.2f}"
+        confidence = f"{_number(item.get('confidence')):.2f}"
         if item.get("updated_at_from_source") is False:
             updated_at_en, updated_at_zh = "Unavailable", "暂无数据"
         else:
@@ -1393,8 +1620,6 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
             # the first-seen display order.
             by_name: Dict[str, Dict[str, Any]] = {}
             for component in components:
-                if not isinstance(component, dict):
-                    continue
                 name = str(component.get("name", "Component"))
                 previous = by_name.get(name)
                 if previous is None or (
@@ -1406,8 +1631,6 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
         impacted_components = []
         healthy_components = []
         for component in components:
-            if not isinstance(component, dict):
-                continue
             component_status = str(component.get("status", "unknown"))
             component_label = f"{str(component.get('name', 'Component'))} {component_status}"
             if level_from_indicator(component_status) != "ok":
@@ -1451,8 +1674,8 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
                 <div><dt {_i18n_attrs("Status", "状态")}>Status</dt><dd>{status}</dd></div>
                 <div><dt {_i18n_attrs("Incident", "事件")}>Incident</dt><dd {_i18n_attrs(incident_label_en, incident_label_zh)}>{html.escape(incident_label_en)}</dd></div>
                 <div><dt {_i18n_attrs("Components", "组件")}>Components</dt><dd {_i18n_attrs(component_text_en, component_text_zh)}>{html.escape(component_text_en)}</dd></div>
-                <div><dt {_i18n_attrs("Source updated", "源更新时间")}>Source updated</dt><dd {_i18n_attrs(updated_at_en, updated_at_zh)}>{updated_at_en}</dd></div>
-                <div><dt {_i18n_attrs("Sampled", "采样时间")}>Sampled</dt><dd {_i18n_attrs(sampled_at_en, sampled_at_zh)}>{sampled_at_en}</dd></div>
+                <div><dt {_i18n_attrs("Source updated", "源更新时间")}>Source updated</dt><dd {_i18n_attrs(updated_at_en, updated_at_zh)}>{html.escape(updated_at_en)}</dd></div>
+                <div><dt {_i18n_attrs("Sampled", "采样时间")}>Sampled</dt><dd {_i18n_attrs(sampled_at_en, sampled_at_zh)}>{html.escape(sampled_at_en)}</dd></div>
                 <div><dt {_i18n_attrs("Confidence", "置信度")}>Confidence</dt><dd>{confidence}</dd></div>
               </dl>
               <div class="links">{links}</div>
@@ -1460,8 +1683,6 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
             """
         )
         for incident in incidents[:5]:
-            if not isinstance(incident, dict):
-                continue
             incident_rows.append(
                 f"""
                 <tr>
@@ -1839,7 +2060,7 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
         <div>
           <h1>AI Status Hub</h1>
           <p class="subtitle" {_i18n_attrs("Official-source AI provider outage/status dashboard for OpenAI, Claude, Gemini, Grok, and AWS.", "AI 服务官方状态中心，聚合 OpenAI、Claude、Gemini、Grok、AWS 官方状态源。")}>Official-source AI provider outage/status dashboard for OpenAI, Claude, Gemini, Grok, and AWS.</p>
-          <p class="meta"><span {_i18n_attrs("Last updated:", "上次页面更新时间：")}>Last updated:</span> <span {_i18n_attrs(generated_at_en, generated_at_zh)}>{generated_at_en}</span></p>
+          <p class="meta"><span {_i18n_attrs("Last updated:", "上次页面更新时间：")}>Last updated:</span> <span {_i18n_attrs(generated_at_en, generated_at_zh)}>{html.escape(generated_at_en)}</span></p>
           <div class="cta-row">
             <a class="cta primary" href="{html.escape(repo_url, quote=True)}" rel="noreferrer" target="_blank" {_i18n_attrs("Star on GitHub", "在 GitHub 上 Star")}>Star on GitHub</a>
             <a class="cta" href="{html.escape(docs_url, quote=True)}" rel="noreferrer" target="_blank" {_i18n_attrs("Fork and self-host", "Fork 后自托管")}>Fork and self-host</a>
@@ -1898,7 +2119,7 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
         </div>
         <div class="update-item">
           <strong {_i18n_attrs("Next estimated run", "下一次预计触发")}>Next estimated run</strong>
-          <span class="meta" {_i18n_attrs(next_schedule_at_en, next_schedule_at_zh)}>{next_schedule_at_en}</span>
+          <span class="meta" {_i18n_attrs(next_schedule_at_en, next_schedule_at_zh)}>{html.escape(next_schedule_at_en)}</span>
         </div>
         <div class="update-item">
           <strong {_i18n_attrs("Visible freshness", "实际生效")}>Visible freshness</strong>
@@ -1988,35 +2209,55 @@ def render_public_page(last_run_path: Path, public_dir: Path) -> None:
 
     public_dir.mkdir(parents=True, exist_ok=True)
     write_public_assets(public_dir, generated_at_raw, worst_level)
-    with open(public_dir / "index.html", "w", encoding="utf-8") as fh:
-        fh.write(html_body)
-    with open(public_dir / "last_run.json", "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=2)
+    _atomic_write_text(public_dir / "index.html", html_body)
+    _atomic_write_text(public_dir / "last_run.json", json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def load_services(config_path: Path) -> List[ServiceConfig]:
-    with open(config_path, "r", encoding="utf-8") as fh:
+    with open(config_path, "r", encoding="utf-8-sig") as fh:
         raw = json.load(fh)
+    if not isinstance(raw, dict) or not isinstance(raw.get("services"), list):
+        raise ValueError("config must contain a services array")
     services = []
-    for item in raw.get("services", []):
-        services.append(
-            ServiceConfig(
-                name=item["name"],
-                kind=item["kind"],
-                summary_url=item["summary_url"],
-                source_url=item.get("source_url", item["summary_url"]),
-                feed_url=item.get("feed_url"),
-                enabled=bool(item.get("enabled", True)),
-                timeout=int(item.get("timeout", 25)),
-                retries=int(item.get("retries", 3)),
-            )
-        )
-    return [service for service in services if service.enabled]
+    names = set()
+    for index, item in enumerate(raw["services"]):
+        if not isinstance(item, dict):
+            raise ValueError(f"services[{index}] must be an object")
+        name = item.get("name")
+        if not isinstance(name, str) or not name.strip() or name.strip() in names:
+            raise ValueError(f"services[{index}] requires a unique non-empty name")
+        name = name.strip()
+        names.add(name)
+        kind = item.get("kind")
+        if kind not in ("statuspage", "gemini", "grok", "aws"):
+            raise ValueError(f"{name}: invalid kind")
+        enabled = item.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError(f"{name}: enabled must be a boolean")
+        timeout, retries = item.get("timeout", 25), item.get("retries", 3)
+        for field, number in (("timeout", timeout), ("retries", retries)):
+            if type(number) is not int or number < 1:
+                raise ValueError(f"{name}: {field} must be a positive integer")
+        summary = _safe_http_url(item.get("summary_url"))
+        if not summary:
+            raise ValueError(f"{name}: invalid summary_url")
+        source = item.get("source_url")
+        if source is None or (isinstance(source, str) and not source.strip()):
+            source = summary
+        source = _safe_http_url(source)
+        if not source:
+            raise ValueError(f"{name}: invalid source_url")
+        feed = _safe_http_url(item.get("feed_url"))
+        if item.get("feed_url") is not None and not feed:
+            raise ValueError(f"{name}: invalid feed_url")
+        if enabled:
+            services.append(ServiceConfig(name, kind, summary, source, feed, timeout=timeout, retries=retries))
+    return services
 
 
-def run_once(store: Store, config_path: Path, output_dir: Path, public_dir: Path) -> Dict[str, Any]:
+def run_once(store: Store, config_path: Path, output_dir: Path, public_dir: Path,
+             report_dir: Optional[Path] = None) -> Dict[str, Any]:
     services = load_services(config_path)
-    now = utciso()
     run_id_map: Dict[str, int] = {}
     results: List[CheckResult] = []
     alerts: List[Dict[str, Any]] = []
@@ -2024,63 +2265,64 @@ def run_once(store: Store, config_path: Path, output_dir: Path, public_dir: Path
     for config in services:
         try:
             result = collect_service(config)
-        except urllib.error.HTTPError as exc:
-            result = CheckResult(
-                service=config.name,
-                time=utcnow().replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-                overall_status="error",
-                components=[{"name": "Official source", "status": "unreachable"}],
-                active_incidents=[],
-                raw_score=score_from_level("unknown"),
-                confidence=0.4,
-                updated_at=utcnow().replace(microsecond=0).isoformat().replace("+00:00", "Z"),
-                source_url=config.source_url,
-                level="unknown",
-                error=f"{exc.code} {exc.reason}",
-            )
         except Exception as exc:
+            sampled = utciso()
+            http_error = isinstance(exc, urllib.error.HTTPError)
             result = CheckResult(
                 service=config.name,
-                time=utcnow().replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                time=sampled,
                 overall_status="error",
                 components=[{"name": "Official source", "status": "unreachable"}],
                 active_incidents=[],
                 raw_score=score_from_level("unknown"),
-                confidence=0.3,
-                updated_at=utcnow().replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                confidence=0.4 if http_error else 0.3,
+                updated_at=sampled,
+                updated_at_from_source=False,
                 source_url=config.source_url,
                 level="unknown",
-                error=str(exc),
+                error=f"{exc.code} {exc.reason}" if http_error else str(exc),
             )
 
-        if config.kind in ("statuspage", "gemini") and result.error is not None:
-            result.updated_at = result.time
-            result.updated_at_from_source = False
         if result.level == "unknown":
             result.raw_score = score_from_level("unknown")
-        service_alerts = evaluate_transition(store, result)
-        run_id = store.save_run(result)
+        with store.transaction():
+            service_alerts = evaluate_transition(store, result)
+            run_id = store.save_run(result)
+            for alert in service_alerts:
+                store.save_alert(alert["service"], alert["type"], alert["level"], alert["message"], run_id)
         run_id_map[result.service] = run_id
-        for alert in service_alerts:
-            store.save_alert(alert["service"], alert["type"], alert["level"], alert["message"], run_id)
         alerts.extend(service_alerts)
         results.append(result)
 
-    write_last_run(output_dir, results, alerts)
-    append_events_ndjson(output_dir, results, alerts, run_id_map)
-    generate_daily_report(store, DEFAULT_REPORT_DIR, utcnow())
+    payload = write_last_run(output_dir, results, alerts)
+    # Serialize the event log read/replace cycle for monitors sharing this DB.
+    with store.transaction():
+        append_events_ndjson(output_dir, results, alerts, run_id_map)
+    generate_daily_report(store, report_dir or DEFAULT_REPORT_DIR, utcnow())
     render_public_page(output_dir / "last_run.json", public_dir)
     store.prune(30)
-    return {"schema_version": SCHEMA_VERSION, "generated_at": now, "services": [r.to_payload() for r in results], "alerts": alerts}
+    return payload
 
 
-def loop_forever(store: Store, config_path: Path, interval: int, output_dir: Path, public_dir: Path) -> None:
-    while True:
-        started = utcnow()
-        run_once(store, config_path, output_dir, public_dir)
-        elapsed = (utcnow() - started).total_seconds()
-        sleep_for = max(0, interval - elapsed)
-        time.sleep(sleep_for)
+def loop_forever(store: Store, config_path: Path, interval: int, output_dir: Path, public_dir: Path,
+                 report_dir: Optional[Path] = None) -> None:
+    stop = threading.Event()
+
+    def request_stop(signum, frame):
+        stop.set()
+
+    previous = {sig: signal.signal(sig, request_stop) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        while not stop.is_set():
+            started = time.monotonic()
+            try:
+                run_once(store, config_path, output_dir, public_dir, report_dir)
+            except Exception as exc:
+                print(f"Monitor run failed: {exc}", file=sys.stderr)
+            stop.wait(max(0, interval - (time.monotonic() - started)))
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def parse_report_day(day: str) -> datetime:
@@ -2103,12 +2345,19 @@ def _validate_cli_report_day(day: str) -> str:
     return day
 
 
-def run_report(store: Store, day: Optional[str] = None) -> Dict[str, Any]:
+def run_report(store: Store, day: Optional[str] = None, report_dir: Optional[Path] = None) -> Dict[str, Any]:
     if day is not None:
         dt = parse_report_day(day)
     else:
         dt = utcnow()
-    return generate_daily_report(store, DEFAULT_REPORT_DIR, now=dt)
+    return generate_daily_report(store, report_dir or DEFAULT_REPORT_DIR, now=dt)
+
+
+def _positive_interval(value: str) -> int:
+    interval = int(value)
+    if interval < 1:
+        raise argparse.ArgumentTypeError("interval must be at least 1 second")
+    return interval
 
 
 def parse_args() -> argparse.Namespace:
@@ -2116,6 +2365,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to services config JSON")
     parser.add_argument("--db", default=str(DEFAULT_DB), help="sqlite db path")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="output dir for last_run/events")
+    parser.add_argument("--report-dir", default=str(DEFAULT_REPORT_DIR), help="daily report directory")
     parser.add_argument("--public-dir", default=str(DEFAULT_PUBLIC_DIR), help="GitHub Pages-like output dir")
 
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -2123,7 +2373,7 @@ def parse_args() -> argparse.Namespace:
     run.set_defaults(command="run")
 
     loop = subparsers.add_parser("loop", help="run repeatedly")
-    loop.add_argument("--interval", type=int, default=60, help="seconds between runs")
+    loop.add_argument("--interval", type=_positive_interval, default=60, help="seconds between runs")
     loop.set_defaults(command="loop")
 
     report = subparsers.add_parser("report", help="generate report for a day")
@@ -2140,15 +2390,16 @@ def main() -> None:
         config_path = Path(args.config)
         output_dir = Path(args.output_dir)
         public_dir = Path(args.public_dir)
+        report_dir = Path(args.report_dir)
 
         if args.command == "run":
-            result = run_once(store, config_path, output_dir, public_dir)
+            result = run_once(store, config_path, output_dir, public_dir, report_dir)
             print(json.dumps(result, ensure_ascii=False, indent=2))
         elif args.command == "loop":
-            loop_forever(store, config_path, args.interval, output_dir, public_dir)
+            loop_forever(store, config_path, args.interval, output_dir, public_dir, report_dir)
         elif args.command == "report":
             try:
-                result = run_report(store, day=getattr(args, "day", None))
+                result = run_report(store, day=args.day, report_dir=report_dir)
             except ValueError as exc:
                 print(f"Error: {exc}", file=sys.stderr)
                 raise SystemExit(2) from exc

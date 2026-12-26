@@ -48,3 +48,6 @@ ai-status-hub = "monitor:main"
 
 [tool.setuptools]
 py-modules = ["monitor"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

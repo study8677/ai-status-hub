@@ -20,8 +20,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -31,18 +29,25 @@ jobs:
       - name: Restore monitor state from Pages branch
         run: |
           set -euo pipefail
-          git fetch origin gh-pages --depth=1 || true
-          if git show-ref --verify --quiet refs/remotes/origin/gh-pages; then
-            git checkout origin/gh-pages -- data output reports 2>/dev/null || true
+          if git ls-remote --exit-code --heads origin refs/heads/gh-pages >/dev/null; then
+            git fetch --depth=1 origin refs/heads/gh-pages:refs/remotes/origin/gh-pages
+            paths=$(git ls-tree --name-only origin/gh-pages -- data output reports)
+            for path in $paths; do
+              git checkout origin/gh-pages -- "$path"
+            done
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              exit "$status"
+            fi
+            echo "No gh-pages branch yet. Starting with empty state."
           fi
 
       - name: Test parsers
         run: python3 -m unittest discover -s tests -v
 
       - name: Run monitor
-        run: |
-          python3 monitor.py run
-          python3 monitor.py report
+        run: python3 monitor.py run
 
       - name: Prepare Pages payload
         run: |
