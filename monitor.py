@@ -113,7 +113,7 @@ def decode_text(payload: bytes) -> str:
 
 
 def read_json(payload: bytes) -> Any:
-    return json.loads(decode_text(payload))
+    return json.loads(payload)
 
 
 def http_get(url: str, timeout: int = 25, accept_json: bool = False, allow_unverified: bool = False) -> bytes:

@@ -52,6 +52,13 @@ class MonitorParserTests(unittest.TestCase):
             level="ok",
         )
 
+    def test_statuspage_json_byte_encodings(self) -> None:
+        payload = json.dumps({"status": {"indicator": "major"}})
+        for encoding in ("utf-8-sig", "utf-16-le", "utf-16-be"):
+            with self.subTest(encoding=encoding):
+                result = parse_statuspage_service(payload.encode(encoding), service("Claude"), SAMPLE_TIME)
+                self.assertEqual(result.level, "critical")
+
     def test_statuspage_none_indicator_is_ok(self) -> None:
         payload = {
             "page": {"name": "Claude", "updated_at": "2026-06-19T01:00:00Z"},
