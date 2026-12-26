@@ -125,6 +125,16 @@ class MonitorParserTests(unittest.TestCase):
             ({"incidents": [], "updated_at": None}, False, unavailable, sampled),
             ({"incidents": [], "updated_at": ""}, False, unavailable, sampled),
             ({"incidents": [], "summary": {"updated_at": ""}}, False, unavailable, sampled),
+            ({"incidents": [], "updated_at": "not a date"}, False, unavailable, sampled),
+            ({"incidents": [], "summary": None}, False, unavailable, sampled),
+            (
+                {"incidents": [], "summary": {"updated_at": "invalid"}, "updated_at": earlier},
+                True, rendered_time(1), earlier,
+            ),
+            (
+                {"incidents": [incident], "updated_at": "2026-06-19T01:30:00"},
+                True, rendered_time(1), earlier,
+            ),
             ({"incidents": [], "updated_at": earlier}, True, rendered_time(1), earlier),
             ({"incidents": [], "updated_at": sampled}, True, rendered_time(2), sampled),
             ({"incidents": [], "summary": {"updated_at": earlier}}, True, rendered_time(1), earlier),
