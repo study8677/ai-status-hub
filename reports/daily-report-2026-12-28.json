@@ -1,68 +1,68 @@
 {
-  "generated_at": "2026-12-28T12:09:31Z",
+  "generated_at": "2026-12-28T22:27:13Z",
   "window": {
-    "start": "2026-12-27T12:09:31Z",
-    "end": "2026-12-28T12:09:31Z"
+    "start": "2026-12-27T22:27:13Z",
+    "end": "2026-12-28T22:27:13Z"
   },
   "services": {
     "OpenAI": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-28T12:09:31Z",
+      "latest_at": "2026-12-28T22:27:11Z",
       "recent_incidents": []
     },
     "Claude": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-28T12:09:31Z",
+      "latest_at": "2026-12-28T22:27:12Z",
       "recent_incidents": []
     },
     "Gemini": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-28T12:09:31Z",
+      "latest_at": "2026-12-28T22:27:12Z",
       "recent_incidents": []
     },
     "Grok": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-28T12:09:31Z",
+      "latest_at": "2026-12-28T22:27:12Z",
       "recent_incidents": []
     },
     "AWS": {
-      "total_checks_24h": 5,
-      "measured_checks_24h": 5,
-      "ok": 5,
+      "total_checks_24h": 4,
+      "measured_checks_24h": 4,
+      "ok": 4,
       "warn": 0,
       "critical": 0,
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2026-12-28T12:09:31Z",
+      "latest_at": "2026-12-28T22:27:12Z",
       "recent_incidents": []
     }
   }

@@ -1,14 +1,14 @@
 # Daily status report 2026-12-28
 
-Window (UTC): 2026-12-27T12:09:31Z to 2026-12-28T12:09:31Z
+Window (UTC): 2026-12-27T22:27:13Z to 2026-12-28T22:27:13Z
 
 | Service | SLA(OK%) | OK | WARN | CRITICAL | UNKNOWN | Latest |
 |---|---:|---:|---:|---:|---:|---|
-| AWS | 100.00 | 5 | 0 | 0 | 0 | ok |
-| Claude | 100.00 | 5 | 0 | 0 | 0 | ok |
-| Gemini | 100.00 | 5 | 0 | 0 | 0 | ok |
-| Grok | 100.00 | 5 | 0 | 0 | 0 | ok |
-| OpenAI | 100.00 | 5 | 0 | 0 | 0 | ok |
+| AWS | 100.00 | 4 | 0 | 0 | 0 | ok |
+| Claude | 100.00 | 4 | 0 | 0 | 0 | ok |
+| Gemini | 100.00 | 4 | 0 | 0 | 0 | ok |
+| Grok | 100.00 | 4 | 0 | 0 | 0 | ok |
+| OpenAI | 100.00 | 4 | 0 | 0 | 0 | ok |
 
 ## 最近 30 条事件
 ### AWS
