@@ -462,6 +462,10 @@ def parse_json_like_field(text: str) -> Optional[str]:
     return None
 
 
+def _grok_status_text(markup: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", markup)).strip()
+
+
 def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], Optional[datetime], bool]:
     if not feed_raw:
         return [], None, False
@@ -484,7 +488,7 @@ def _parse_grok_feed(feed_raw: Optional[bytes]) -> tuple[List[Dict[str, Any]], O
         link = (item.findtext("link") or "").strip() or None
         guid = (item.findtext("guid") or "").strip() or None
         published = _parse_rfc_datetime((item.findtext("pubDate") or "").strip())
-        desc_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc)).strip()
+        desc_text = _grok_status_text(desc)
         text = f"{title} {desc_text}".lower()
         categories = {
             (category.text or "").strip().lower()
@@ -530,7 +534,7 @@ def parse_grok_service(
     elif feed_ok:
         overall_level = "ok"
     else:
-        lowered = page_text.lower()
+        lowered = _grok_status_text(html.unescape(page_text)).lower()
         if "all systems operational" in lowered or "all systems are operational" in lowered:
             overall_level = "ok"
         elif explicit := _grok_explicit_level(lowered):

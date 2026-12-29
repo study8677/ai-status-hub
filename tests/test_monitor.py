@@ -806,12 +806,14 @@ class MonitorParserTests(unittest.TestCase):
         cases = [
             ("API partial outage", "warn", 70),
             ("API partial degradation", "warn", 70),
+            ("API partial&nbsp;outage", "warn", 70),
+            ("API major <strong>outage</strong>", "critical", 20),
             ("API degraded performance", "warn", 70),
             ("API partial outage escalated to a major outage", "critical", 20),
         ]
         for description, expected_level, expected_score in cases:
             feed = f"""<rss><channel><item>
-              <title>API status update</title><description>{description}</description>
+              <title>API status update</title><description><![CDATA[{description}]]></description>
               <category>investigating</category>
             </item></channel></rss>""".encode()
             page = f"<html><body>{description}</body></html>".encode()
