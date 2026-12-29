@@ -2055,7 +2055,7 @@ def run_once(store: Store, config_path: Path, output_dir: Path, public_dir: Path
                 error=str(exc),
             )
 
-        if config.kind in ("statuspage", "gemini") and result.error is not None:
+        if result.error is not None and result.updated_at_from_source is None:
             result.updated_at = result.time
             result.updated_at_from_source = False
         if result.level == "unknown":
