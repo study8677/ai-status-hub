@@ -259,6 +259,60 @@ class MonitorParserTests(unittest.TestCase):
             page = (root / "public/index.html").read_text(encoding="utf-8")
             self.assertIn('>Source updated</dt><dd data-i18n-en="Unavailable" data-i18n-zh="暂无数据">Unavailable</dd>', page)
 
+    def test_aws_and_grok_collection_failures_have_no_provider_time(self) -> None:
+        from unittest import mock
+        import monitor
+
+        cases = [
+            ("aws", service("AWS", "aws"), "monitor.fetch_with_retry", TimeoutError()),
+            ("grok", service("Grok", "grok"), "monitor.collect_service", RuntimeError("boom")),
+        ]
+        for label, cfg, target, exc in cases:
+            with self.subTest(source=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                store = Store(root / "monitor.db")
+                try:
+                    with (
+                        mock.patch("monitor.load_services", return_value=[cfg]),
+                        mock.patch(target, side_effect=exc),
+                        mock.patch("monitor.DEFAULT_REPORT_DIR", root / "reports"),
+                    ):
+                        snapshot = monitor.run_once(store, root / "config", root / "output", root / "public")
+                finally:
+                    store.close()
+                row = snapshot["services"][0]
+                self.assertIs(row.get("updated_at_from_source"), False)
+                self.assertEqual(row["time"], row["updated_at"])
+                self.assertEqual(row["level"], "unknown")
+                page = (root / "public/index.html").read_text(encoding="utf-8")
+                self.assertIn(
+                    '>Source updated</dt><dd data-i18n-en="Unavailable" data-i18n-zh="暂无数据">Unavailable</dd>',
+                    page,
+                )
+
+    def test_grok_unrecognized_page_preserves_reported_timestamp(self) -> None:
+        from unittest import mock
+        import monitor
+
+        source_stamp = "2026-06-19T01:00:00Z"
+        page = f'<html>unrecognized layout <script>const lastBuildDate = "{source_stamp}";</script></html>'.encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = Store(root / "monitor.db")
+            try:
+                with (
+                    mock.patch("monitor.load_services", return_value=[service("Grok", "grok")]),
+                    mock.patch("monitor.fetch_with_retry", return_value=page),
+                    mock.patch("monitor.DEFAULT_REPORT_DIR", root / "reports"),
+                ):
+                    snapshot = monitor.run_once(store, root / "config", root / "output", root / "public")
+            finally:
+                store.close()
+            row = snapshot["services"][0]
+            self.assertEqual(row["level"], "unknown")
+            self.assertIs(row.get("updated_at_from_source"), True)
+            self.assertEqual(row["updated_at"], source_stamp)
+
     def test_statuspage_recovery_stays_with_the_configured_service(self) -> None:
         from unittest import mock
         import monitor
