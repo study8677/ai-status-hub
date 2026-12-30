@@ -1476,6 +1476,42 @@ class MonitorParserTests(unittest.TestCase):
             ])
             self.assertIn("### Gateway | EU", report_md.splitlines())
 
+    def test_generate_daily_report_multiline_service_names_stay_on_one_line(self) -> None:
+        now = datetime(2026, 6, 19, 15, 0, tzinfo=timezone.utc)
+        names = ("Alpha\nBeta", "Gamma\r\nDelta", "Epsilon\rZeta", "Plain Service")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            store = Store(tmp_path / "monitor.db")
+            try:
+                for name in names:
+                    result = self.sample_result()
+                    result.service = name
+                    result.time = result.updated_at = "2026-06-19T06:00:00Z"
+                    result.level = "ok"
+                    store.save_run(result)
+                report_dir = tmp_path / "reports"
+                summary = generate_daily_report(store, report_dir, now=now)
+            finally:
+                store.conn.close()
+
+            # Original keys are preserved in JSON/storage-facing data.
+            self.assertEqual(set(summary["services"]), set(names))
+
+            report_md = (report_dir / "daily-report-2026-06-19.md").read_text(encoding="utf-8")
+            lines = report_md.splitlines()
+            table_rows = [line for line in lines if line.startswith("| ")][1:]
+            self.assertEqual(len(table_rows), len(names))
+            for row in table_rows:
+                # Seven columns: eight unescaped pipe delimiters.
+                self.assertEqual(row.count("|"), 8)
+            self.assertIn("| Alpha Beta | 100.00 | 1 | 0 | 0 | 0 | ok |", table_rows)
+            self.assertIn("| Gamma Delta | 100.00 | 1 | 0 | 0 | 0 | ok |", table_rows)
+            self.assertIn("| Epsilon Zeta | 100.00 | 1 | 0 | 0 | 0 | ok |", table_rows)
+            self.assertIn("| Plain Service | 100.00 | 1 | 0 | 0 | 0 | ok |", table_rows)
+            for heading in ("### Alpha Beta", "### Gamma Delta", "### Epsilon Zeta", "### Plain Service"):
+                self.assertIn(heading, lines)
+
     def test_generate_daily_report_uses_exact_24h_across_dst_transitions(self) -> None:
         ny = ZoneInfo("America/New_York")
         cases = [

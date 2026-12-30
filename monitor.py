@@ -1015,6 +1015,11 @@ def append_events_ndjson(output_dir: Path, results: List[CheckResult], alerts: L
             fh.write(json.dumps(alert_row, ensure_ascii=False) + "\n")
 
 
+def _markdown_single_line(text: str) -> str:
+    """Collapse line breaks so a display name stays on one Markdown line."""
+    return text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+
+
 def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime] = None) -> Dict[str, Any]:
     now = now or utcnow()
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1104,7 +1109,7 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
     ]
     for service, item in sorted(summary["services"].items(), key=lambda entry: entry[0]):
         sla_text = f"{item['sla']:.2f}" if item["sla"] is not None else "n/a"
-        service_cell = service.replace("|", r"\|")
+        service_cell = _markdown_single_line(service).replace("|", r"\|")
         md_lines.append(
             f"| {service_cell} | {sla_text} | {item['ok']} | {item['warn']} | "
             f"{item['critical']} | {item['unknown']} | {item['latest_status']} |"
@@ -1112,7 +1117,7 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
     md_lines.append("")
     md_lines.append("## 最近 30 条事件")
     for service, item in sorted(summary["services"].items(), key=lambda entry: entry[0]):
-        md_lines.append(f"### {service}")
+        md_lines.append(f"### {_markdown_single_line(service)}")
         service_incidents = item["recent_incidents"][:10]
         if not service_incidents:
             md_lines.append("- 无事件记录")
