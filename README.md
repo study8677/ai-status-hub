@@ -87,6 +87,8 @@ python3 monitor.py report
 python3 monitor.py loop --interval 60
 ```
 
+报告默认以当前 UTC 时间为截止点，回看 24 小时。指定 `--day` 时，截止点为所选日期的 UTC 零点。例如，`python3 monitor.py report --day 2024-03-01` 覆盖 2024 年 2 月 29 日 00:00 UTC 至 3 月 1 日 00:00 UTC。
+
 Editable install:
 
 ```bash
