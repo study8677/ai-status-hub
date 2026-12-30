@@ -2128,8 +2128,13 @@ def parse_args() -> argparse.Namespace:
     loop.add_argument("--interval", type=int, default=60, help="seconds between runs")
     loop.set_defaults(command="loop")
 
-    report = subparsers.add_parser("report", help="generate report for a day")
-    report.add_argument("--day", type=_validate_cli_report_day, required=False, help="YYYY-MM-DD")
+    report = subparsers.add_parser("report", help="generate a rolling 24-hour report")
+    report.add_argument(
+        "--day",
+        type=_validate_cli_report_day,
+        help="Report the 24 hours ending at 00:00 UTC on YYYY-MM-DD. "
+        "If omitted, the window ends at the current UTC time.",
+    )
     report.set_defaults(command="report")
 
     return parser.parse_args()

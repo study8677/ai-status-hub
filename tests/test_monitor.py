@@ -1561,6 +1561,21 @@ class MonitorParserTests(unittest.TestCase):
             run_report(None, day=None)  # type: ignore[arg-type]
             self.assertEqual(gen.call_args.kwargs["now"], fixed_now)
 
+    def test_report_help_explains_utc_cutoff(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        import monitor
+
+        output = io.StringIO()
+        with mock.patch("sys.argv", ["monitor.py", "report", "--help"]), redirect_stdout(output):
+            with self.assertRaises(SystemExit) as ctx:
+                monitor.main()
+        self.assertEqual(ctx.exception.code, 0)
+        help_text = " ".join(output.getvalue().split())
+        for phrase in ("24 hours", "00:00 UTC", "current UTC time"):
+            self.assertIn(phrase, help_text)
+
     def test_main_report_invalid_day_exits_nonzero_without_generating(self) -> None:
         import io
         from contextlib import redirect_stderr
