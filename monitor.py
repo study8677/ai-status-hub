@@ -1123,7 +1123,8 @@ def generate_daily_report(store: Store, report_dir: Path, now: Optional[datetime
             md_lines.append("- 无事件记录")
             continue
         for inc in service_incidents:
-            md_lines.append(f"- {inc['time']} | {inc.get('status', '')} | {inc.get('name', '')}")
+            title = _markdown_single_line(inc.get("name") or "")
+            md_lines.append(f"- {inc['time']} | {inc.get('status', '')} | {title}")
         md_lines.append("")
 
     md_path = report_dir / f"daily-report-{start.strftime('%Y-%m-%d')}.md"
