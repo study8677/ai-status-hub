@@ -1476,6 +1476,35 @@ class MonitorParserTests(unittest.TestCase):
             ])
             self.assertIn("### Gateway | EU", report_md.splitlines())
 
+    def test_generate_daily_report_incident_titles_stay_on_one_line_without_changing_json(self) -> None:
+        now = datetime(2026, 6, 19, 15, 0, tzinfo=timezone.utc)
+        titles = ["First\nline", "Second\r\nline", "Third\rline", "Plain title", None] + [f"Extra {i}" for i in range(7)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = Store(root / "monitor.db")
+            try:
+                result = self.sample_result()
+                result.time = result.updated_at = "2026-06-19T06:00:00Z"
+                result.active_incidents = [
+                    {"id": f"synthetic-{i}", "status": "investigating", **({"name": title} if title is not None else {})}
+                    for i, title in enumerate(titles)
+                ]
+                store.save_run(result)
+                summary = generate_daily_report(store, root / "reports", now=now)
+            finally:
+                store.conn.close()
+            incidents = summary["services"][result.service]["recent_incidents"]
+            self.assertEqual([item["name"] for item in incidents], titles)
+            self.assertTrue(all(item["status"] == "investigating" for item in incidents))
+            report_json = json.loads((root / "reports" / "daily-report-2026-06-19.json").read_text(encoding="utf-8"))
+            self.assertEqual(report_json, summary)
+            markdown = (root / "reports" / "daily-report-2026-06-19.md").read_text(encoding="utf-8")
+            incident_lines = [line for line in markdown.splitlines() if line.startswith("- ")]
+            self.assertEqual(incident_lines, [
+                f"- {inc['time']} | investigating | {title}"
+                for inc, title in zip(incidents[:10], ["First line", "Second line", "Third line", "Plain title", ""] + [f"Extra {i}" for i in range(5)])
+            ])
+
     def test_generate_daily_report_multiline_service_names_stay_on_one_line(self) -> None:
         now = datetime(2026, 6, 19, 15, 0, tzinfo=timezone.utc)
         names = ("Alpha\nBeta", "Gamma\r\nDelta", "Epsilon\rZeta", "Plain Service")
