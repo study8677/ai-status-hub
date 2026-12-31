@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-31T10:30:17Z",
+  "generated_at": "2026-12-31T18:04:12Z",
   "services": [
     {
       "service": "OpenAI",
-      "time": "2026-12-31T10:30:16Z",
+      "time": "2026-12-31T18:04:11Z",
       "overall_status": "none",
       "components": [
         {
@@ -192,7 +192,7 @@
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 64,
+      "consecutive_recoveries": 65,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": true,
@@ -200,13 +200,13 @@
     },
     {
       "service": "Claude",
-      "time": "2026-12-31T10:30:17Z",
-      "overall_status": "none",
+      "time": "2026-12-31T18:04:11Z",
+      "overall_status": "minor",
       "components": [
         {
           "name": "claude.ai",
-          "status": "operational",
-          "updated_at": "2026-12-21T16:26:18.924Z"
+          "status": "degraded_performance",
+          "updated_at": "2026-12-31T17:31:41.712Z"
         },
         {
           "name": "Claude Platform on AWS",
@@ -254,36 +254,47 @@
           "updated_at": "2026-11-09T18:33:14.270Z"
         }
       ],
-      "active_incidents": [],
-      "raw_score": 100,
+      "active_incidents": [
+        {
+          "id": "69zc2j27fhhf",
+          "name": "Some purchases in the Claude iOS app failed or were delayed",
+          "status": "monitoring",
+          "impact": "minor",
+          "shortlink": "https://stspg.io/zl2sv0ql20c3",
+          "started_at": "2026-12-31T17:31:41.659Z",
+          "updated_at": "2026-12-31T17:31:41.781Z",
+          "url": "https://stspg.io/zl2sv0ql20c3"
+        }
+      ],
+      "raw_score": 70,
       "confidence": 0.98,
-      "updated_at": "2026-12-31T10:09:33.344Z",
+      "updated_at": "2026-12-31T17:31:41.784Z",
       "source_url": "https://status.claude.com",
-      "level": "ok",
+      "level": "warn",
       "error": null,
-      "first_anomaly_at": null,
-      "consecutive_anomalies": 0,
-      "consecutive_recoveries": 40,
-      "anomaly_seconds": null,
-      "latest_incident_link": null,
+      "first_anomaly_at": "2026-12-31T18:04:11Z",
+      "consecutive_anomalies": 1,
+      "consecutive_recoveries": 0,
+      "anomaly_seconds": 0,
+      "latest_incident_link": "https://stspg.io/zl2sv0ql20c3",
       "updated_at_from_source": true,
-      "active_incident_count": 0
+      "active_incident_count": 1
     },
     {
       "service": "Gemini",
-      "time": "2026-12-31T10:30:17Z",
+      "time": "2026-12-31T18:04:11Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.95,
-      "updated_at": "2026-12-31T10:30:17Z",
+      "updated_at": "2026-12-31T18:04:11Z",
       "source_url": "https://status.cloud.google.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 1877,
+      "consecutive_recoveries": 1878,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false,
@@ -291,7 +302,7 @@
     },
     {
       "service": "Grok",
-      "time": "2026-12-31T10:30:17Z",
+      "time": "2026-12-31T18:04:11Z",
       "overall_status": "operational",
       "components": [
         {
@@ -302,13 +313,13 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.85,
-      "updated_at": "2026-12-31T10:30:17.322698Z",
+      "updated_at": "2026-12-31T18:04:11.745251Z",
       "source_url": "https://status.x.ai/",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 40,
+      "consecutive_recoveries": 41,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false,
@@ -316,19 +327,19 @@
     },
     {
       "service": "AWS",
-      "time": "2026-12-31T10:30:17Z",
+      "time": "2026-12-31T18:04:11Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.97,
-      "updated_at": "2026-12-31T10:30:17.422081Z",
+      "updated_at": "2026-12-31T18:04:11.928728Z",
       "source_url": "https://status.aws.amazon.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 584,
+      "consecutive_recoveries": 585,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false,
