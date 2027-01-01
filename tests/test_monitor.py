@@ -1865,5 +1865,39 @@ class MonitorParserTests(unittest.TestCase):
         self.assertEqual(row["properties"]["active_incident_count"]["type"], "integer")
         self.assertEqual(row["properties"]["active_incident_count"]["minimum"], 0)
 
+
+class TestLoopIntervalValidation(unittest.TestCase):
+    def test_loop_interval_default_and_positive_values(self) -> None:
+        from monitor import parse_args
+
+        self.assertEqual(parse_args(["loop"]).interval, 60)
+        for raw, expected in (("1", 1), ("30", 30), ("120", 120)):
+            with self.subTest(raw=raw):
+                self.assertEqual(parse_args(["loop", "--interval", raw]).interval, expected)
+
+    def test_loop_interval_rejects_non_positive_and_non_integer_values(self) -> None:
+        import io
+        from contextlib import redirect_stderr
+        from unittest.mock import patch
+        import monitor
+
+        for raw in ("0", "-1", "-60", "abc", "1.5"):
+            with self.subTest(raw=raw):
+                stderr = io.StringIO()
+                with (
+                    patch("sys.argv", ["monitor.py", "loop", "--interval", raw]),
+                    patch.object(monitor, "Store") as mock_store,
+                    patch.object(monitor, "loop_forever") as mock_loop,
+                    redirect_stderr(stderr),
+                ):
+                    with self.assertRaises(SystemExit) as ctx:
+                        monitor.main()
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn("--interval", stderr.getvalue())
+                self.assertIn("positive integer", stderr.getvalue())
+                mock_store.assert_not_called()
+                mock_loop.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

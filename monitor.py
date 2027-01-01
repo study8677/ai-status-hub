@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -2119,7 +2119,21 @@ def run_report(store: Store, day: Optional[str] = None) -> Dict[str, Any]:
     return generate_daily_report(store, DEFAULT_REPORT_DIR, now=dt)
 
 
-def parse_args() -> argparse.Namespace:
+def _validate_cli_loop_interval(raw: str) -> int:
+    try:
+        interval = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"Invalid --interval {raw!r}: expected a positive integer (seconds > 0)"
+        ) from exc
+    if interval <= 0:
+        raise argparse.ArgumentTypeError(
+            f"Invalid --interval {raw!r}: expected a positive integer (seconds > 0)"
+        )
+    return interval
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AI Status Hub official-source provider status monitor")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="path to services config JSON")
     parser.add_argument("--db", default=str(DEFAULT_DB), help="sqlite db path")
@@ -2131,7 +2145,12 @@ def parse_args() -> argparse.Namespace:
     run.set_defaults(command="run")
 
     loop = subparsers.add_parser("loop", help="run repeatedly")
-    loop.add_argument("--interval", type=int, default=60, help="seconds between runs")
+    loop.add_argument(
+        "--interval",
+        type=_validate_cli_loop_interval,
+        default=60,
+        help="seconds between runs (positive integer)",
+    )
     loop.set_defaults(command="loop")
 
     report = subparsers.add_parser("report", help="generate a rolling 24-hour report")
@@ -2143,7 +2162,7 @@ def parse_args() -> argparse.Namespace:
     )
     report.set_defaults(command="report")
 
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def main() -> None:
