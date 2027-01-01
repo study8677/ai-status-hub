@@ -1,10 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2027-01-01T12:31:05Z",
+  "generated_at": "2027-01-01T20:24:14Z",
   "services": [
     {
       "service": "OpenAI",
-      "time": "2027-01-01T12:31:05Z",
+      "time": "2027-01-01T20:24:13Z",
       "overall_status": "none",
       "components": [
         {
@@ -192,7 +192,7 @@
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 68,
+      "consecutive_recoveries": 69,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": true,
@@ -200,7 +200,7 @@
     },
     {
       "service": "Claude",
-      "time": "2027-01-01T12:31:05Z",
+      "time": "2027-01-01T20:24:13Z",
       "overall_status": "none",
       "components": [
         {
@@ -257,13 +257,13 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.98,
-      "updated_at": "2027-01-01T11:34:27.048Z",
+      "updated_at": "2027-01-01T19:59:31.567Z",
       "source_url": "https://status.claude.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 2,
+      "consecutive_recoveries": 3,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": true,
@@ -271,19 +271,19 @@
     },
     {
       "service": "Gemini",
-      "time": "2027-01-01T12:31:05Z",
+      "time": "2027-01-01T20:24:14Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.95,
-      "updated_at": "2027-01-01T12:31:05Z",
+      "updated_at": "2027-01-01T20:24:14Z",
       "source_url": "https://status.cloud.google.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 1881,
+      "consecutive_recoveries": 1882,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false,
@@ -291,7 +291,7 @@
     },
     {
       "service": "Grok",
-      "time": "2027-01-01T12:31:05Z",
+      "time": "2027-01-01T20:24:14Z",
       "overall_status": "operational",
       "components": [
         {
@@ -302,13 +302,13 @@
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.85,
-      "updated_at": "2027-01-01T12:31:05.625253Z",
+      "updated_at": "2027-01-01T20:24:14.125509Z",
       "source_url": "https://status.x.ai/",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 44,
+      "consecutive_recoveries": 45,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false,
@@ -316,31 +316,24 @@
     },
     {
       "service": "AWS",
-      "time": "2027-01-01T12:31:05Z",
+      "time": "2027-01-01T20:24:14Z",
       "overall_status": "operational",
       "components": [],
       "active_incidents": [],
       "raw_score": 100,
       "confidence": 0.97,
-      "updated_at": "2027-01-01T12:31:05.711334Z",
+      "updated_at": "2027-01-01T20:24:14.224271Z",
       "source_url": "https://status.aws.amazon.com",
       "level": "ok",
       "error": null,
       "first_anomaly_at": null,
       "consecutive_anomalies": 0,
-      "consecutive_recoveries": 588,
+      "consecutive_recoveries": 589,
       "anomaly_seconds": null,
       "latest_incident_link": null,
       "updated_at_from_source": false,
       "active_incident_count": 0
     }
   ],
-  "alerts": [
-    {
-      "type": "recover",
-      "service": "Claude",
-      "level": "ok",
-      "message": "Claude recovered"
-    }
-  ]
+  "alerts": []
 }

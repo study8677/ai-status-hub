@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T12:31:05Z",
+  "generated_at": "2027-01-01T20:24:14Z",
   "window": {
-    "start": "2026-12-31T12:31:05Z",
-    "end": "2027-01-01T12:31:05Z"
+    "start": "2026-12-31T20:24:14Z",
+    "end": "2027-01-01T20:24:14Z"
   },
   "services": {
     "OpenAI": {
@@ -14,28 +14,22 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2027-01-01T12:31:05Z",
+      "latest_at": "2027-01-01T20:24:13Z",
       "recent_incidents": []
     },
     "Claude": {
       "total_checks_24h": 4,
       "measured_checks_24h": 4,
-      "ok": 2,
-      "warn": 2,
+      "ok": 3,
+      "warn": 1,
       "critical": 0,
       "unknown": 0,
-      "sla": 50.0,
+      "sla": 75.0,
       "latest_status": "ok",
-      "latest_at": "2027-01-01T12:31:05Z",
+      "latest_at": "2027-01-01T20:24:13Z",
       "recent_incidents": [
         {
           "time": "2026-12-31T23:28:35Z",
-          "name": "Some purchases in the Claude iOS app failed or were delayed",
-          "status": "monitoring",
-          "link": "https://stspg.io/zl2sv0ql20c3"
-        },
-        {
-          "time": "2026-12-31T18:04:11Z",
           "name": "Some purchases in the Claude iOS app failed or were delayed",
           "status": "monitoring",
           "link": "https://stspg.io/zl2sv0ql20c3"
@@ -51,7 +45,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2027-01-01T12:31:05Z",
+      "latest_at": "2027-01-01T20:24:14Z",
       "recent_incidents": []
     },
     "Grok": {
@@ -63,7 +57,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2027-01-01T12:31:05Z",
+      "latest_at": "2027-01-01T20:24:14Z",
       "recent_incidents": []
     },
     "AWS": {
@@ -75,7 +69,7 @@
       "unknown": 0,
       "sla": 100.0,
       "latest_status": "ok",
-      "latest_at": "2027-01-01T12:31:05Z",
+      "latest_at": "2027-01-01T20:24:14Z",
       "recent_incidents": []
     }
   }
