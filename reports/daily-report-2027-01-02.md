@@ -1,6 +1,6 @@
 # Daily status report 2027-01-02
 
-Window (UTC): 2027-01-01T01:26:31Z to 2027-01-02T01:26:31Z
+Window (UTC): 2027-01-01T08:14:07Z to 2027-01-02T08:14:07Z
 
 | Service | SLA(OK%) | OK | WARN | CRITICAL | UNKNOWN | Latest |
 |---|---:|---:|---:|---:|---:|---|
